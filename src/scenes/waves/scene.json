@@ -1,0 +1,18 @@
+{
+  "format": 1,
+  "name": { "uk": "Хвилі", "en": "Waves" },
+  "description": { "uk": "Вечірнє море під низьким сонцем", "en": "An evening sea under a low sun" },
+  "author": "Prostir+",
+  "shader": "scene.glsl",
+  "thumb": "linear-gradient(180deg, #f59e8b 0%, #7c5ca8 45%, #1e2a5a 60%, #0b1430 100%)",
+  "params": [
+    { "id": "uSkyTop", "type": "color", "label": { "uk": "Небо вгорі", "en": "Sky, top" }, "default": "#29335f" },
+    { "id": "uSkyHorizon", "type": "color", "label": { "uk": "Небо біля обрію", "en": "Sky at the horizon" }, "default": "#fa9e85" },
+    { "id": "uSunColor", "type": "color", "label": { "uk": "Сонце", "en": "Sun" }, "default": "#ffc78c" },
+    { "id": "uWater", "type": "color", "label": { "uk": "Вода", "en": "Water" }, "default": "#081228" },
+    { "id": "uWaveHeight", "type": "float", "label": { "uk": "Висота хвиль", "en": "Wave height" }, "min": 0.2, "max": 2.5, "step": 0.05, "default": 1 },
+    { "id": "uSunHeight", "type": "float", "label": { "uk": "Висота сонця", "en": "Sun height" }, "min": -0.05, "max": 0.6, "step": 0.01, "default": 0.12 },
+    { "id": "uGlow", "type": "float", "label": { "uk": "Сяйво сонця", "en": "Sun glow" }, "min": 0, "max": 3, "step": 0.05, "default": 1 },
+    { "id": "uCameraHeight", "type": "float", "label": { "uk": "Висота погляду", "en": "Eye height" }, "min": 0.6, "max": 4, "step": 0.05, "default": 1.6 }
+  ]
+}

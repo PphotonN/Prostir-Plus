@@ -1,0 +1,11 @@
+# build output
+dist/
+bin/
+obj/
+*.log
+# editor / temp
+.vs/
+*.user
+__pycache__/
+# local only: the 0.8.2 code kept for reference is not published
+legacy/

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://media.prostir.local data:; font-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Prostir+</title>
+  <link rel="icon" href="img/icon.png">
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/overview.css">
+</head>
+<body>
+  <div id="backdrop" aria-hidden="true"></div>
+  <div id="shade" aria-hidden="true"></div>
+  <main id="overview">
+    <header>
+      <h1 id="title"></h1>
+      <p id="subtitle"></p>
+    </header>
+    <div id="stage">
+      <div id="grid" role="listbox"></div>
+    </div>
+    <footer>
+      <div id="keys" class="keys"></div>
+      <button id="taskview" class="taskview" hidden></button>
+    </footer>
+  </main>
+  <script type="module" src="js/overview.js"></script>
+</body>
+</html>

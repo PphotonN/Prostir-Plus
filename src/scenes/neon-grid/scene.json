@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "name": { "uk": "Неон", "en": "Neon grid" },
+  "description": { "uk": "Ретросонце над нескінченною неоновою сіткою", "en": "A retro sun over an endless neon grid" },
+  "author": "Prostir+",
+  "shader": "scene.glsl",
+  "thumb": "linear-gradient(180deg, #1e0b3a 0%, #7e22ce 38%, #f472b6 46%, #0b0221 50%, #0b0221 100%)",
+  "params": [
+    { "id": "uSkyTop", "type": "color", "label": { "uk": "Небо вгорі", "en": "Sky, top" }, "default": "#140530" },
+    { "id": "uSkyHorizon", "type": "color", "label": { "uk": "Небо біля обрію", "en": "Sky at the horizon" }, "default": "#f25999" },
+    { "id": "uSunTop", "type": "color", "label": { "uk": "Сонце вгорі", "en": "Sun, top" }, "default": "#ffd94d" },
+    { "id": "uSunBottom", "type": "color", "label": { "uk": "Сонце внизу", "en": "Sun, bottom" }, "default": "#ff4091" },
+    { "id": "uGridColor", "type": "color", "label": { "uk": "Сітка", "en": "Grid" }, "default": "#f24de6" },
+    { "id": "uGround", "type": "color", "label": { "uk": "Земля", "en": "Ground" }, "default": "#0a0014" },
+    { "id": "uSunSize", "type": "float", "label": { "uk": "Розмір сонця", "en": "Sun size" }, "min": 0.05, "max": 0.4, "step": 0.01, "default": 0.2 },
+    { "id": "uSunBands", "type": "bool", "label": { "uk": "Смуги на сонці", "en": "Sun stripes" }, "default": true },
+    { "id": "uGridSpeed", "type": "float", "label": { "uk": "Швидкість сітки", "en": "Grid speed" }, "min": 0, "max": 6, "step": 0.1, "default": 2 },
+    { "id": "uDensity", "type": "float", "label": { "uk": "Густота сітки", "en": "Grid density" }, "min": 0.4, "max": 3, "step": 0.05, "default": 1 }
+  ]
+}

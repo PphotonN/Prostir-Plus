@@ -1,0 +1,18 @@
+{
+  "format": 1,
+  "name": { "uk": "Краплі", "en": "Droplets" },
+  "description": { "uk": "Глянцеві краплі, що зливаються; одна йде за мишею", "en": "Glossy droplets that melt together; one follows the mouse" },
+  "author": "Prostir+",
+  "shader": "scene.glsl",
+  "thumb": "radial-gradient(circle at 35% 40%, #c4b5fd 0 12%, transparent 13%), radial-gradient(circle at 62% 58%, #67e8f9 0 16%, transparent 17%), linear-gradient(135deg, #1e1b4b, #0f172a)",
+  "params": [
+    { "id": "uColorA", "type": "color", "label": { "uk": "Колір знизу", "en": "Colour, below" }, "default": "#6b59f2" },
+    { "id": "uColorB", "type": "color", "label": { "uk": "Колір згори", "en": "Colour, above" }, "default": "#40d9f2" },
+    { "id": "uRim", "type": "color", "label": { "uk": "Відблиск по краю", "en": "Rim light" }, "default": "#e699ff" },
+    { "id": "uBackground", "type": "color", "label": { "uk": "Тло", "en": "Background" }, "default": "#0b0b24" },
+    { "id": "uCount", "type": "int", "label": { "uk": "Кількість крапель", "en": "Droplets" }, "min": 1, "max": 12, "default": 5 },
+    { "id": "uSize", "type": "float", "label": { "uk": "Розмір", "en": "Size" }, "min": 0.4, "max": 1.8, "step": 0.05, "default": 1 },
+    { "id": "uMelt", "type": "float", "label": { "uk": "Злиття", "en": "Melting" }, "min": 0.05, "max": 1.5, "step": 0.05, "default": 0.6 },
+    { "id": "uShine", "type": "float", "label": { "uk": "Блиск", "en": "Shine" }, "min": 0, "max": 2, "step": 0.05, "default": 1 }
+  ]
+}

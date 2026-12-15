@@ -1,0 +1,18 @@
+{
+  "format": 1,
+  "name": { "uk": "Тунель", "en": "Tunnel" },
+  "description": { "uk": "Політ тунелем зі світних кілець", "en": "A flight down a tunnel of glowing rings" },
+  "author": "Prostir+",
+  "shader": "scene.glsl",
+  "thumb": "radial-gradient(circle at 50% 50%, #05050f 0 14%, #6d28d9 15% 16%, #05050f 17% 30%, #db2777 31% 32%, #0b0b1a 33% 52%, #2563eb 53% 54%, #0b0b1a 55%)",
+  "params": [
+    { "id": "uRainbow", "type": "bool", "label": { "uk": "Веселкові кольори", "en": "Rainbow colours" }, "default": true },
+    { "id": "uHue", "type": "float", "label": { "uk": "Зсув відтінку", "en": "Hue shift" }, "min": 0, "max": 1, "step": 0.01, "default": 0 },
+    { "id": "uColor", "type": "color", "label": { "uk": "Колір ліній (без веселки)", "en": "Line colour (no rainbow)" }, "default": "#7c6cf5" },
+    { "id": "uCore", "type": "color", "label": { "uk": "Світло в кінці", "en": "Light at the end" }, "default": "#8c73ff" },
+    { "id": "uSegments", "type": "int", "label": { "uk": "Сегменти по колу", "en": "Segments around" }, "min": 3, "max": 32, "default": 12 },
+    { "id": "uFlight", "type": "float", "label": { "uk": "Швидкість польоту", "en": "Flight speed" }, "min": 0, "max": 3, "step": 0.05, "default": 0.8 },
+    { "id": "uLineWidth", "type": "float", "label": { "uk": "Товщина ліній", "en": "Line width" }, "min": 0.02, "max": 0.3, "step": 0.01, "default": 0.08 },
+    { "id": "uGlow", "type": "float", "label": { "uk": "Сяйво", "en": "Glow" }, "min": 0, "max": 4, "step": 0.1, "default": 1 }
+  ]
+}

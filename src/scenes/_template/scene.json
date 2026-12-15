@@ -1,0 +1,23 @@
+{
+  "format": 1,
+  "id": "my-scene",
+  "name": { "uk": "Моя сцена", "en": "My scene" },
+  "description": { "uk": "Що видно на сцені, одним реченням", "en": "What the scene shows, in one sentence" },
+  "author": "Your name",
+  "version": "1.0.0",
+  "shader": "scene.glsl",
+  "preview": "preview.jpg",
+  "thumb": "linear-gradient(135deg, #1e3a8a, #0f172a)",
+  "params": [
+    { "id": "uColorA", "type": "color", "label": { "uk": "Колір 1", "en": "Colour 1" }, "default": "#3b82f6" },
+    { "id": "uColorB", "type": "color", "label": { "uk": "Колір 2", "en": "Colour 2" }, "default": "#f472b6" },
+    { "id": "uScale", "type": "float", "label": { "uk": "Масштаб", "en": "Scale" }, "min": 0.5, "max": 4, "step": 0.05, "default": 1.5 },
+    { "id": "uRings", "type": "int", "label": { "uk": "Кільця", "en": "Rings" }, "min": 1, "max": 12, "default": 5 },
+    { "id": "uGrain", "type": "bool", "label": { "uk": "Зерно", "en": "Grain" }, "default": true },
+    { "id": "uMode", "type": "choice", "label": { "uk": "Режим", "en": "Mode" }, "default": 0,
+      "options": [
+        { "value": 0, "label": { "uk": "Хвилі", "en": "Waves" } },
+        { "value": 1, "label": { "uk": "Кільця", "en": "Rings" } }
+      ] }
+  ]
+}

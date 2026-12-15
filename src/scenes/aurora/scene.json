@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "name": { "uk": "Сяйво", "en": "Aurora" },
+  "description": { "uk": "Полярне сяйво над зоряним небом", "en": "Northern lights over a starry sky" },
+  "author": "Prostir+",
+  "shader": "scene.glsl",
+  "thumb": "linear-gradient(180deg, #020617 0%, #064e3b 40%, #0f766e 55%, #020617 100%)",
+  "params": [
+    { "id": "uColorLow", "type": "color", "label": { "uk": "Колір знизу", "en": "Colour, below" }, "default": "#1af28c" },
+    { "id": "uColorHigh", "type": "color", "label": { "uk": "Колір угорі", "en": "Colour, above" }, "default": "#8c4df2" },
+    { "id": "uSky", "type": "color", "label": { "uk": "Нічне небо", "en": "Night sky" }, "default": "#030a17" },
+    { "id": "uLayers", "type": "int", "label": { "uk": "Шари сяйва", "en": "Curtains" }, "min": 1, "max": 10, "default": 6 },
+    { "id": "uIntensity", "type": "float", "label": { "uk": "Яскравість сяйва", "en": "Glow" }, "min": 0.2, "max": 2.5, "step": 0.05, "default": 1 },
+    { "id": "uHeight", "type": "float", "label": { "uk": "Висота", "en": "Height" }, "min": -0.3, "max": 0.4, "step": 0.01, "default": 0.05 },
+    { "id": "uStars", "type": "float", "label": { "uk": "Зорі", "en": "Stars" }, "min": 0, "max": 2, "step": 0.05, "default": 0.5 }
+  ]
+}

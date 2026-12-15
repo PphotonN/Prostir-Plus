@@ -1,0 +1,235 @@
+/* Prostir+ overview — full screen over a blurred, darkened picture of this display (Fluent). */
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #111216;
+  color: var(--text);
+  font: 14px/20px var(--font);
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+#backdrop {
+  position: fixed;
+  inset: -80px;
+  background: #1b1d23 center / cover no-repeat;
+  filter: blur(48px) saturate(1.35);
+  animation: backdrop-in 320ms var(--ease) both;
+}
+@keyframes backdrop-in { from { transform: scale(1.08); filter: blur(0) saturate(1); } }
+
+#shade {
+  position: fixed;
+  inset: 0;
+  background:
+    radial-gradient(120% 90% at 50% 40%, rgba(12, 13, 18, 0.35), rgba(8, 9, 12, 0.78)),
+    rgba(16, 17, 22, 0.35);
+  animation: fade-in 240ms ease-out both;
+}
+@keyframes fade-in { from { opacity: 0; } }
+
+#overview {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 6vh 5vw 3.5vh;
+}
+
+header { text-align: center; animation: rise 360ms var(--ease) both; }
+h1 { margin: 0; font: 600 30px/38px var(--font-display); letter-spacing: -0.01em; }
+#subtitle { margin: 4px 0 0; color: var(--text-secondary); font-size: 14px; }
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+
+#stage {
+  flex: 1;
+  min-height: 0;
+  margin: 2vh 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#grid {
+  --card: 300px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-content: center;
+  gap: 28px 36px;
+  max-width: 100%;
+  max-height: 100%;
+  overflow: auto;
+  padding: 24px;
+  scrollbar-width: none;
+}
+
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: var(--card);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  outline: none;
+  cursor: default;
+  transition: transform 220ms var(--ease), opacity 160ms;
+}
+#grid.entering .card { animation: card-in 420ms var(--ease) both; animation-delay: calc(var(--i) * 28ms); }
+@keyframes card-in { from { opacity: 0; transform: translateY(18px) scale(0.94); } }
+
+.thumb {
+  position: relative;
+  aspect-ratio: var(--ratio, 16 / 9);
+  overflow: hidden;
+  border-radius: 12px;
+  background: #2a2c33 center / cover no-repeat;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  transition: box-shadow 220ms var(--ease), transform 220ms var(--ease);
+}
+.thumb::after { /* soft top light, like glass */
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.08), transparent 40%);
+  pointer-events: none;
+}
+
+/* The choice: lifted, white ring. The space shown now: accent ring. */
+.card:focus { transform: translateY(-4px) scale(1.035); }
+.card:focus .thumb { box-shadow: 0 22px 48px rgba(0, 0, 0, 0.55), 0 0 0 3px rgba(255, 255, 255, 0.95); }
+.card.current .thumb { box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45), 0 0 0 2px var(--accent); }
+.card.current:focus .thumb { box-shadow: 0 22px 48px rgba(0, 0, 0, 0.55), 0 0 0 2px var(--accent), 0 0 0 5px rgba(255, 255, 255, 0.95); }
+.card:not(:focus) { opacity: 0.86; }
+
+.badges { position: absolute; top: 10px; right: 10px; left: 30%; display: flex; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
+.badge {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(18, 19, 24, 0.72);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 12px;
+  line-height: 18px;
+}
+.badge.now { background: var(--accent); border-color: transparent; color: #0b1220; font-weight: 600; }
+
+.name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 4px;
+  font: 600 15px/20px var(--font);
+}
+.name .text { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+kbd {
+  display: inline-block;
+  min-width: 22px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-bottom-width: 2px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-secondary);
+  font: 500 12px/16px var(--font);
+  text-align: center;
+}
+.name kbd { margin-left: auto; }
+
+.card.add .thumb {
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.035);
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.14);
+}
+.card.add .thumb::after { display: none; }
+.card.add .plus {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  font: 300 32px/1 var(--font);
+  color: var(--text-secondary);
+  transition: background 160ms, color 160ms, transform 220ms var(--ease);
+}
+.card.add:focus .thumb { box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.4), 0 22px 48px rgba(0, 0, 0, 0.4); }
+.card.add:focus .plus { background: var(--accent); color: #0b1220; transform: scale(1.08); }
+.card.add .name { color: var(--text-secondary); font-weight: 500; }
+
+footer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  min-height: 40px;
+  animation: fade-in 400ms 120ms both;
+}
+.keys { display: flex; gap: 20px; flex-wrap: wrap; justify-content: center; color: var(--text-secondary); font-size: 13px; }
+.keys span { display: inline-flex; align-items: center; gap: 6px; }
+
+.taskview {
+  position: absolute;
+  right: 5vw;
+  bottom: 3.5vh;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--stroke-strong);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+.taskview:hover { background: var(--fill-hover); }
+.taskview:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+/* Reorder */
+.card.dragging { opacity: 0.3; }
+.card.drop-before::before, .card.drop-after::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  width: 3px;
+  height: calc(100% - 32px);
+  border-radius: 2px;
+  background: var(--accent);
+}
+.card.drop-before::before { left: -20px; }
+.card.drop-after::after { right: -20px; }
+.ghost {
+  position: fixed;
+  z-index: 10;
+  pointer-events: none;
+  opacity: 0.92;
+  transform: rotate(-1.5deg) scale(1.02);
+}
+
+/* Switching: the chosen picture grows to the whole screen while everything else fades. */
+.thumb.zoom {
+  position: fixed;
+  z-index: 20;
+  margin: 0;
+  transform-origin: 0 0;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+}
+.thumb.zoom::after { opacity: 0; transition: opacity 200ms ease-out; }
+body.leaving #overview { opacity: 0; transition: opacity 160ms ease-out; }
+body.leaving #shade { opacity: 0; transition: opacity 260ms ease-out; }
+
+@media (prefers-reduced-motion: reduce) {
+  #backdrop, #shade, header, footer, #grid.entering .card { animation: none; }
+  .card, .thumb { transition: none; }
+}

@@ -1,0 +1,341 @@
+/* Desktop widgets — Fluent acrylic cards that share the zones' look settings. */
+
+.widget-layer { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
+
+.widget {
+  position: absolute;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius-surface);
+  box-shadow: var(--shadow-surface);
+  background: var(--zone-bg, var(--acrylic-tint));
+  -webkit-backdrop-filter: blur(var(--zone-blur, 30px)) saturate(140%);
+  backdrop-filter: blur(var(--zone-blur, 30px)) saturate(140%);
+  color: var(--zone-title, #fff);
+  overflow: hidden;
+  cursor: default;
+  -webkit-user-select: none;
+  user-select: none;
+  contain: layout paint;
+}
+.widget.borderless { border-color: transparent; }
+.widget.clear { box-shadow: none; }
+/* No background at all: nothing behind but the desktop, and a soft shadow keeps text readable. */
+.widget.clear.borderless { -webkit-backdrop-filter: none; backdrop-filter: none; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55), 0 0 12px rgba(0, 0, 0, 0.25); }
+.widget.clear.borderless .clock-face { filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.5)); }
+.widget.clear.borderless .clock-face .dial { fill: transparent; }
+.widget:not(.locked) { cursor: grab; }
+/* Content scales with the widget's box: each kind sets --w-font from its size (container units),
+   and everything inside is in em, so growing a widget enlarges it evenly instead of stretching. */
+.widget { container-type: size; }
+.widget-body {
+  font-size: var(--w-font, 13px);
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 14px 16px;
+  gap: 6px;
+}
+.widget .resize-e { top: 8px; }
+.widget:hover .resize-se::after {
+  content: "";
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  opacity: 0.4;
+}
+
+.w-muted { margin: auto; color: var(--text-secondary); font-size: 12px; text-align: center; }
+
+.w-button {
+  display: inline-grid;
+  place-items: center;
+  flex: none;          /* never squeezed by a crowded row: buttons keep their shape */
+  aspect-ratio: 1;
+  width: 2.45em;
+  height: 2.45em;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  transition: background var(--fast) var(--ease);
+}
+.w-button svg { width: 1.2em; height: 1.2em; }
+.w-button:hover { background: var(--fill-hover); }
+.w-button:active { background: var(--fill-pressed); }
+.w-button:disabled { opacity: 0.35; cursor: default; background: transparent; }
+.w-button.primary { width: 2.8em; height: 2.8em; border-radius: 50%; background: rgba(255, 255, 255, 0.14); }
+.w-button.primary:hover { background: rgba(255, 255, 255, 0.22); }
+.w-button:focus-visible, .w-chip:focus-visible, .w-flat:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.w-flat { border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; border-radius: var(--radius-control); padding: 2px 6px; }
+.w-flat:hover { background: var(--fill-hover); }
+.w-chip {
+  border: 1px solid var(--stroke-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: 0.92em var(--font);
+  padding: 0.25em 0.8em;
+  cursor: pointer;
+}
+.w-chip:hover { background: var(--fill-hover); }
+.w-chip.active { background: rgba(255, 255, 255, 0.16); border-color: transparent; }
+
+/* ---- clock ---- */
+/* Everything scales with the widget's box (container units) and the "Size" setting. */
+/* "Size" scales the clock inside its box, but never past it: the time and the date always fit. */
+.widget-clock { container-type: size; --clock-size: 1; --time-cap: 62cqh; }
+.widget-clock:not(:has(.clock-date, .clock-zone2)) { --time-cap: 90cqh; }
+.widget-clock .widget-body { justify-content: center; align-items: center; text-align: center; gap: 0; padding: 8px 14px; }
+.widget-clock[data-align="left"] .widget-body { align-items: flex-start; text-align: left; }
+.widget-clock[data-align="right"] .widget-body { align-items: flex-end; text-align: right; }
+.clock-time {
+  font: 600 min(calc(var(--clock-size) * min(44cqh, 21cqw)), var(--time-cap), 33cqw) / 1.02 var(--font-display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+.widget-clock[data-weight="light"] .clock-time { font-weight: 300; }
+.widget-clock[data-weight="bold"] .clock-time { font-weight: 700; }
+.clock-colon { display: inline-block; margin: 0 0.02em; transform: translateY(-0.06em); transition: opacity 200ms; }
+.clock-colon.off { opacity: 0.15; }
+.clock-period { font-size: 0.4em; margin-left: 0.25em; opacity: 0.75; font-weight: 500; }
+.clock-seconds { font-size: 0.42em; opacity: 0.6; margin-left: 0.15em; font-weight: 500; }
+.clock-date { font-size: max(10px, min(calc(var(--clock-size) * min(11cqh, 6cqw)), 15cqh, 7.5cqw)); opacity: 0.8; white-space: nowrap; margin-top: 0.15em; }
+.clock-zone2 { font-size: max(10px, min(calc(var(--clock-size) * min(9cqh, 5cqw)), 12cqh, 6cqw)); opacity: 0.6; margin-top: 0.15em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.clock-face { flex: none; height: calc(var(--clock-size) * 72cqh); max-height: 100%; max-width: 100%; aspect-ratio: 1; min-height: 0; }
+.clock-face .dial { fill: rgba(255, 255, 255, 0.06); stroke: currentColor; stroke-opacity: 0.22; stroke-width: 1.2; }
+.clock-face .mark { stroke: currentColor; stroke-opacity: 0.5; stroke-width: 1.3; stroke-linecap: round; }
+.clock-face .mark.long { stroke-opacity: 0.9; stroke-width: 2.4; }
+.clock-face .hand { stroke: currentColor; stroke-linecap: round; }
+.clock-face .hand.hour { stroke-width: 3.8; }
+.clock-face .hand.minute { stroke-width: 2.4; }
+.clock-face .hand.second { stroke: var(--accent, #60a5fa); stroke-width: 1.1; }
+.clock-face .pin { fill: currentColor; }
+/* ---- calendar ---- */
+.widget-calendar { --w-font: clamp(10px, min(4.4cqw, 4.2cqh), 24px); }
+.widget-calendar .widget-body { padding: 0.75em 0.9em 0.9em; gap: 0.3em; }
+.cal-head { display: flex; align-items: center; justify-content: space-between; }
+.cal-title { font: 600 1.1em var(--font-display); }
+.cal-nav { width: 2.1em; height: 2.1em; }
+.cal-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  grid-auto-rows: 1fr;
+  gap: 1px;
+  font-size: 0.95em;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.cal-grid.weeks { grid-template-columns: 1.8em repeat(7, 1fr); }
+.cal-dow { opacity: 0.55; font-size: 0.85em; align-self: center; text-transform: capitalize; }
+.cal-wk { opacity: 0.4; font-size: 0.78em; align-self: center; }
+.cal-day { display: grid; place-items: center; border-radius: 50%; height: 100%; max-height: 2.3em; aspect-ratio: 1; justify-self: center; align-self: center; }
+.cal-day.other { opacity: 0.35; }
+.cal-day.weekend:not(.today):not(.other) { opacity: 0.75; }
+.cal-day.today { background: var(--accent); color: #0b1220; font-weight: 600; }
+
+/* ---- system ---- */
+.widget-system { --sys-tint: var(--accent); --w-font: clamp(10.5px, 4.3cqw, 17px); }
+.widget-system .widget-body { overflow: hidden auto; scrollbar-width: none; }
+.widget-system .widget-body::-webkit-scrollbar { display: none; }
+.sys-list { display: flex; flex-direction: column; gap: 0.7em; }
+.widget-system[data-look="compact"] .sys-list { gap: 0.3em; }
+.sys-item { display: flex; flex-direction: column; gap: 0.3em; min-width: 0; }
+.sys-top { display: flex; justify-content: space-between; align-items: baseline; gap: 0.6em; font-size: 0.92em; }
+.sys-label { opacity: 0.75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sys-value { font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sys-item.hot .sys-value, .sys-item.hot .ring-value { color: #fca5a5; }
+.sys-meter { height: 0.32em; border-radius: 0.16em; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+.sys-fill {
+  height: 100%;
+  background: var(--sys-tint);
+  transform-origin: left;
+  transform: scaleX(0);
+  transition: transform 500ms var(--ease), background 300ms;
+}
+.sys-item.hot .sys-fill { background: #f87171; }
+.sys-sub { font-size: 0.85em; opacity: 0.55; }
+.sys-graph { width: 100%; height: 2.2em; display: block; }
+.sys-cores { display: flex; align-items: flex-end; gap: 2px; height: 2em; }
+.sys-cores i { flex: 1; height: 100%; min-width: 2px; border-radius: 1px; background: var(--sys-tint); opacity: 0.85; transform-origin: bottom; transform: scaleY(0.04); transition: transform 500ms var(--ease); }
+.sys-cores i.hot { background: #f87171; }
+.sys-rings { display: grid; grid-template-columns: repeat(var(--ring-cols, 3), minmax(0, 1fr)); gap: 0.6em 0.4em; justify-items: center; }
+.widget-system.rings-only .widget-body { justify-content: center; }
+.widget-system.rings-only .sys-list { flex: 1; justify-content: center; }
+.sys-item.ring { position: relative; align-items: center; gap: 2px; }
+.sys-item.ring svg { width: min(4.3em, calc(100cqw / var(--ring-cols, 3) - 1.2em)); height: auto; aspect-ratio: 1; transform: rotate(-90deg); }
+.sys-item.ring circle { fill: none; stroke-width: 3.5; }
+.sys-item.ring .track { stroke: rgba(255, 255, 255, 0.12); }
+.sys-item.ring .arc { stroke: var(--sys-tint); stroke-linecap: round; stroke-dasharray: 0 100; transition: stroke-dasharray 500ms var(--ease); }
+.sys-item.ring.hot .arc { stroke: #f87171; }
+.ring-value { position: absolute; top: calc(min(calc(4.3em / 0.92), calc(100cqw / var(--ring-cols, 3) - 1.2em / 0.92)) / 2); /* the ring's centre, in the parent's em */ left: 50%; transform: translate(-50%, -50%); font: 600 0.92em var(--font-display); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sys-item.ring .sys-label { font-size: 0.85em; max-width: 100%; text-align: center; }
+
+/* ---- notes ---- */
+.widget-notes .widget-body { padding: 0; }
+.note-text {
+  flex: 1;
+  width: 100%;
+  resize: none;
+  border: 0;
+  outline: none;
+  padding: 14px 16px;
+  background: transparent;
+  color: inherit;
+  font: 15px/1.45 var(--font);
+  cursor: text;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.note-text::placeholder { color: inherit; opacity: 0.45; }
+.note-text[data-font="mono"] { font-family: "Cascadia Mono", Consolas, monospace; }
+.note-text[data-font="serif"] { font-family: Georgia, "Times New Roman", serif; }
+.note-text::-webkit-scrollbar { width: 6px; }
+.note-text::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.2); border-radius: 3px; }
+
+/* ---- timer ---- */
+.widget-timer { --w-font: clamp(10px, min(5cqw, 7.5cqh), 22px); }
+.widget-timer .widget-body { align-items: center; justify-content: center; gap: 0.6em; }
+.timer-display { font: 600 3.1em/1 var(--font-display); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+.widget-timer.running .timer-display { color: var(--accent); }
+.widget-timer.finished .timer-display { animation: timer-done 1s ease-in-out 3; }
+@keyframes timer-done { 50% { opacity: 0.3; } }
+.timer-controls { display: flex; gap: 0.6em; align-items: center; }
+.timer-presets { display: flex; gap: 0.35em; flex-wrap: wrap; justify-content: center; }
+/* Four presets fit on one line from the smallest timer up. */
+.timer-presets .w-chip { font-size: min(1em, 3.9cqw); padding-inline: 0.65em; }
+
+/* ---- now playing ---- */
+.widget-media { --media-color: var(--accent); isolation: isolate; --w-font: clamp(10px, min(3.9cqw, 10cqh), 20px); }
+.widget-media .widget-body { flex-direction: row; align-items: center; gap: 1.05em; padding: 0.9em 1.05em; position: relative; z-index: 1; }
+
+/* The cover, blurred and drifting slowly behind the card while music plays. */
+.media-ambient {
+  position: absolute;
+  inset: -40%;
+  z-index: 0;
+  background: center / cover no-repeat;
+  filter: blur(36px) saturate(1.7);
+  opacity: 0;
+  transition: opacity 900ms ease, background-image 600ms ease;
+  pointer-events: none;
+}
+/* A still glow: an endless CSS animation would make the whole desktop recomposite at the display's
+   refresh rate (165 times a second on a gaming laptop) just for a slow drift nobody notices. */
+.widget-media.effects.playing .media-ambient { opacity: 0.42; }
+.widget-media.effects:not(.playing):not(.idle) .media-ambient { opacity: 0.16; }
+@keyframes media-drift {
+  from { transform: scale(1) rotate(0deg) translate(0, 0); }
+  to { transform: scale(1.25) rotate(12deg) translate(4%, -3%); }
+}
+.widget-media.effects.playing { box-shadow: var(--shadow-surface), 0 0 32px -6px color-mix(in srgb, var(--media-color) 55%, transparent); transition: box-shadow 900ms ease; }
+.widget-media.clear.effects.playing { box-shadow: none; }
+
+.media-cover {
+  position: relative;
+  flex: none;
+  /* Square, as tall as the card allows but never more than ~40% of its width. */
+  width: min(42cqw, calc(100cqh - 1.8em));
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 0.6em;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  transition: transform 600ms var(--ease), box-shadow 900ms ease;
+}
+.widget-media.effects.playing .media-cover {
+  transform: scale(1.03);
+  box-shadow: 0 6px 22px color-mix(in srgb, var(--media-color) 45%, rgba(0, 0, 0, 0.4));
+}
+.media-layer { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: opacity 420ms ease, transform 420ms var(--ease); }
+.media-layer.entering { opacity: 0; transform: scale(1.06); }
+.media-layer.leaving { opacity: 0; }
+.media-placeholder { position: absolute; inset: 0; display: grid; place-items: center; background: linear-gradient(135deg, rgba(255,255,255,0.12), rgba(255,255,255,0.03)); }
+.media-placeholder svg { width: 40%; height: 40%; opacity: 0.5; }
+
+.media-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.media-title { font: 600 1.1em var(--font-display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.media-artist { font-size: 0.92em; opacity: 0.78; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.media-source-row { display: flex; align-items: center; gap: 0.45em; min-width: 0; }
+.media-source { font-size: 0.85em; opacity: 0.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.media-eq { display: none; align-items: flex-end; gap: 0.15em; height: 0.8em; flex: none; }
+.media-eq i { width: 0.16em; height: 100%; border-radius: 1px; background: var(--media-color); transform-origin: bottom; transform: scaleY(0.3); }
+.widget-media[data-viz="mini"].playing .media-eq { display: inline-flex; }
+.widget-media[data-viz="mini"].playing .media-eq i { animation: media-eq 900ms ease-in-out infinite alternate; }
+.media-eq i:nth-child(2) { animation-delay: -300ms !important; animation-duration: 700ms !important; }
+.media-eq i:nth-child(3) { animation-delay: -600ms !important; animation-duration: 1100ms !important; }
+.media-eq i:nth-child(4) { animation-delay: -150ms !important; animation-duration: 800ms !important; }
+@keyframes media-eq { from { transform: scaleY(0.25); } to { transform: scaleY(1); } }
+
+.media-progress { height: 0.24em; border-radius: 0.12em; background: rgba(255, 255, 255, 0.14); overflow: hidden; margin-top: 0.5em; }
+.media-progress-fill { height: 100%; background: var(--media-color); transform-origin: left; transform: scaleX(0); }  /* moved once a second, no transition: a running transition would recomposite the blurred widget 60 times a second */
+.media-times { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 0.85em; opacity: 0.75; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.media-controls { display: flex; gap: 0.3em; align-items: center; margin-top: 0.3em; }
+.widget-media.effects.playing .media-controls .primary { background: color-mix(in srgb, var(--media-color) 45%, rgba(255, 255, 255, 0.1)); }
+.widget-media.idle .media-title { font-weight: 400; opacity: 0.6; }
+
+/* While the desktop is covered nothing animates. */
+.widget-layer.asleep *, .widget-layer.asleep *::before, .widget-layer.asleep *::after { animation-play-state: paused !important; }
+@media (prefers-reduced-motion: reduce) {
+  .media-ambient, .media-eq i { animation: none !important; }
+}
+
+.media-viz { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
+.widget-media[data-viz="mirror"] .media-viz, .widget-media[data-viz="bars"] .media-viz, .widget-media[data-viz="led"] .media-viz { opacity: 0.5; }
+/* Bars under the text fade out upwards, so the title and the times stay readable. */
+.widget-media[data-viz="bars"] .media-viz, .widget-media[data-viz="led"] .media-viz { -webkit-mask-image: linear-gradient(to top, #000 0%, #000 22%, transparent 70%); mask-image: linear-gradient(to top, #000 0%, #000 22%, transparent 70%); }
+
+/* ---- the settings flyout's additions ---- */
+.flyout-select {
+  min-width: 140px;
+  max-width: 170px;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--stroke-strong);
+  border-radius: var(--radius-control);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text);
+  font: 13px var(--font);
+}
+.flyout-select option { background: #2b2b30; color: #fff; }
+.flyout-section {
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--stroke);
+  font: 600 13px var(--font-display);
+}
+.flyout { max-height: calc(100vh - 16px); overflow-y: auto; }
+.widget-media.clear.borderless .media-ambient { display: none; }
+.flyout::-webkit-scrollbar { width: 6px; }
+.flyout::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.22); border-radius: 3px; }
+.flyout::-webkit-scrollbar-track { background: transparent; }
+
+/* Nothing in a widget is stretched out of shape: pictures, rings and dials keep their proportions. */
+.widget svg, .widget img, .widget canvas { flex-shrink: 0; }
+.media-controls { min-width: 0; }
+.w-chip { flex: none; }
+
+/* A tall now-playing card: the cover on top, the rest under it. */
+@container (aspect-ratio < 0.95) {
+  .widget-media .widget-body { flex-direction: column; align-items: stretch; justify-content: center; }
+  .widget-media .media-cover { width: max(3em, min(calc(100cqw - 2.1em), calc(100cqh - 11.5em))); align-self: center; }
+  .widget-media .widget-body { font-size: clamp(10px, min(6cqw, 4.2cqh), 20px); }
+}
+
+/* Power saver: the drifting glow and the cover's breathing rest; colours and layout stay. */
+.saver .media-ambient, .saver .widget-media .media-cover { animation: none !important; }
+
+/* Anything a widget hides stays hidden, whatever display its own rule sets. */
+.widget [hidden] { display: none !important; }
