@@ -16,7 +16,7 @@
 Prostir+ takes the place of the Windows desktop. Each monitor shows its own *space*: its own folder of files, its own background, zones, bars and widgets. Switch spaces with **Win+Tab**, move files between them by dragging, and keep work, games and personal things apart without a second user account. It looks and behaves like Windows 11 (Fluent).
 
 <p align="center">
-  <img src="docs/images/switch.gif" alt="Switching spaces" width="800">
+  <img src="docs/images/switch.webp" alt="Switching spaces" width="800">
 </p>
 
 ## Highlights
