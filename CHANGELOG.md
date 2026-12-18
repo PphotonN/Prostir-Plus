@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.1 (2026-12-18)
+
+### Fixed
+- Prostir+ and the programs opened from its desktop no longer close together with the program that started Prostir+. A start from a terminal, an IDE, an AI agent, a packaged (MSIX) app or a launcher put Prostir+ into that program's Windows job; when the program quit or updated, Windows ended the whole job, including, for example, a Blender window opened from a desktop icon. Prostir+ now restarts itself through Explorer at once when it finds itself in such a job, so it and everything opened from it belong to the desktop, like programs opened from the Windows desktop.
+
 ## 1.0.0 (2026-12-16)
 
 The first public release of Prostir+, a from-scratch rewrite of the earlier "Spaces" prototype.

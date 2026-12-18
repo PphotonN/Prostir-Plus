@@ -49,7 +49,7 @@ Prostir+ takes the place of the Windows desktop. Each monitor shows its own *spa
 
 ## Install
 
-Download `Prostir-Setup-1.0.0.exe` from [Releases](https://github.com/PphotonN/Prostir-Plus/releases/latest) and run it.
+Download `Prostir-Setup-1.0.1.exe` from [Releases](https://github.com/PphotonN/Prostir-Plus/releases/latest) and run it.
 
 - It installs for your account only, without administrator rights, into `%LOCALAPPDATA%\Programs\Prostir`.
 - It adds a Start menu shortcut and, if you leave the box ticked, starts with Windows.
@@ -58,7 +58,7 @@ Download `Prostir-Setup-1.0.0.exe` from [Releases](https://github.com/PphotonN/P
 
 Remove it in **Settings → Apps → Prostir+**. Uninstalling never deletes the files on your spaces' desktops, and it asks whether to keep your settings.
 
-Silent install: `Prostir-Setup-1.0.0.exe /S [/D=<folder>] [/NOAUTOSTART] [/NOLAUNCH]`.
+Silent install: `Prostir-Setup-1.0.1.exe /S [/D=<folder>] [/NOAUTOSTART] [/NOLAUNCH]`.
 
 ## Build from source
 

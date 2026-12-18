@@ -54,6 +54,11 @@ internal static class Program
     {
         var options = AppOptions.Parse(args);
 
+        // Not tied to the program that started us: see JobEscape.
+        // (Skipped for DevTools test runs: a restart through Explorer would drop their environment.)
+        if (options.Command == "" && Environment.GetEnvironmentVariable("PROSTIR_DEVTOOLS") != "1"
+            && JobEscape.RelaunchedOutsideJob(args)) return;
+
         // One instance per data folder, so an isolated test profile can run next to the real one.
         string key = InstanceKey(options.DataRoot);
         if (options.Command == "exit")
@@ -77,6 +82,7 @@ internal static class Program
 
         Directory.CreateDirectory(options.DataRoot);
         Log.Init(options.DataRoot);
+        if (JobEscape.Note != "") Log.Info(JobEscape.Note);
         if (string.Equals(options.DataRoot, AppOptions.DefaultDataRoot, StringComparison.OrdinalIgnoreCase))
             NameMigration.Run(options.DataRoot);
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
