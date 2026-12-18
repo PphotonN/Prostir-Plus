@@ -14,6 +14,9 @@ Edge tabs: zones and the system monitor fold into tabs on the screen edges and s
 - An open drawer shows no header: its name is on its tab. A thin strip along its top moves it.
 - Now playing: an optional volume slider (off by default) that sets the playing program's own volume in the Windows mixer, not the system volume. With it on, the time sits beside the progress line and the slider at the end of the buttons' row.
 
+  ![Now playing with the volume slider](docs/images/player-volume.jpg)
+
+
 ### Removed
 - Folding a zone up to its header (the arrow in the header, double-clicking the header, "Collapse" in the menu). Zones folded by an older version open again.
 
