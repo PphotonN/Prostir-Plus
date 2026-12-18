@@ -146,6 +146,12 @@ public sealed class Container
     /// <summary>Show the header strip (title, collapse button). Without it the zone is just its icons.</summary>
     public bool ShowHeader { get; set; } = true;
 
+    /// <summary>Zones only: a tab on this screen edge (left | right | top | bottom) instead of a zone on the
+    /// desktop; clicking the tab slides the zone out. Null = an ordinary zone (its place is kept for then).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Dock { get; set; }
+    /// <summary>Where the tab starts along its edge, 0..1.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? DockAt { get; set; }
+
     // Anchored placement in CSS px (see layout.js): survives resolution and window size changes.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Ax { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? Dx { get; set; }
@@ -180,8 +186,15 @@ public sealed class ContainerStyle
     public bool Border { get; set; } = true;
     /// <summary>Title and count colour (#rrggbb).</summary>
     public string TitleColor { get; set; } = "#ffffff";
+    /// <summary>Tint of a docked zone's tab (#rrggbb); null = the zone's own colour.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? TabColor { get; set; }
+    /// <summary>Size of a docked zone's tab, 1 = normal; null = normal.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? TabScale { get; set; }
 
-    public ContainerStyle Copy() => new() { Color = Color, Opacity = Opacity, Blur = Blur, Border = Border, TitleColor = TitleColor };
+    public ContainerStyle Copy() => new()
+    {
+        Color = Color, Opacity = Opacity, Blur = Blur, Border = Border, TitleColor = TitleColor, TabColor = TabColor, TabScale = TabScale,
+    };
 
     [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
 }

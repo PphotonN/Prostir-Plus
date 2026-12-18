@@ -132,24 +132,9 @@ html, body {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 0 12px 0 6px;
+  padding: 0 12px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
 }
-.zone.collapsed .zone-header { border-bottom: 0; }
-.zone-toggle {
-  width: 24px;
-  height: 24px;
-  display: grid;
-  place-items: center;
-  border: 0;
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--text-secondary);
-  padding: 0;
-}
-.zone-toggle:hover { background: var(--fill-hover); color: var(--text); }
-.zone-toggle svg { width: 14px; height: 14px; transition: transform var(--normal) var(--ease); }
-.zone.collapsed .zone-toggle svg { transform: rotate(-90deg); }
 .zone-title { flex: 1; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .zone-count { font-size: 12px; color: var(--text-secondary); }
 
@@ -171,7 +156,6 @@ html, body {
 .zone-body::-webkit-scrollbar-track, .overflow-panel::-webkit-scrollbar-track { background: transparent; }
 .zone-body::-webkit-scrollbar-thumb, .overflow-panel::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.22); border-radius: 3px; }
 .zone-body:hover::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.36); }
-.zone.collapsed .zone-body { display: none; }
 .zone-body .icon { position: relative; }
 
 /* ---- zone arrangements ---------------------------------------------------------------------- */
@@ -258,12 +242,17 @@ html, body {
   background: rgba(255, 255, 255, 0.45);
 }
 .zone.locked .zone-grip { cursor: default; }
+.zone.docked.headless .zone-grip { left: 0; right: 0; } /* the drawer's whole top edge moves it */
 .zone-empty { grid-column: 1 / -1; margin: 12px 6px; font-size: 12px; color: var(--text-secondary); }
 
 .resize { position: absolute; z-index: 2; }
 .resize-e { top: 34px; right: -3px; bottom: 8px; width: 7px; cursor: ew-resize; }
 .resize-s { left: 8px; right: 8px; bottom: -3px; height: 7px; cursor: ns-resize; }
 .resize-se { right: -3px; bottom: -3px; width: 14px; height: 14px; cursor: nwse-resize; }
+.resize-w { top: 34px; left: -3px; bottom: 8px; width: 7px; cursor: ew-resize; }
+.resize-n { left: 8px; right: 8px; top: -3px; height: 7px; cursor: ns-resize; }
+.resize-sw { left: -3px; bottom: -3px; width: 14px; height: 14px; cursor: nesw-resize; }
+.resize-ne { right: -3px; top: -3px; width: 14px; height: 14px; cursor: nesw-resize; }
 .zone:hover .resize-se::after {
   content: "";
   position: absolute;
@@ -566,3 +555,239 @@ html, body {
   #desktop.space-in { animation: none; }
 }
 .bg-layer canvas.bg-still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+
+/* ---- tabs on screen edges (docked zones) ----------------------------------------------------
+   A docked zone is a drawer: closed, only its tab shows on the screen edge; open, the zone slides
+   out flush against the edge and the tab rides on its outer side, the two one sheet with a tab,
+   like a folder divider. */
+
+.dock-tab {
+  --tab-scale: 1;
+  --r: calc(9px * var(--tab-scale));
+  --tuck: 0px;
+  --shade: transparent;
+  --slide: 240ms;
+  position: absolute;
+  z-index: 36;
+  color: var(--zone-title, #fff);
+  cursor: pointer;
+  user-select: none;
+  transform: translate(0, 0);
+  transition: transform var(--slide) var(--ease), left var(--normal) var(--ease), top var(--normal) var(--ease);
+}
+.dock-tab-body {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 calc(10px * var(--tab-scale));
+  background: linear-gradient(var(--shade), var(--shade)), var(--tab-bg, var(--zone-bg, var(--acrylic-tint)));
+  -webkit-backdrop-filter: blur(var(--zone-blur, 30px)) saturate(140%);
+  backdrop-filter: blur(var(--zone-blur, 30px)) saturate(140%);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.28);
+  white-space: nowrap;
+  overflow: hidden;
+  transition: background var(--fast) var(--ease), border-color var(--fast) var(--ease);
+}
+.dock-tab.borderless .dock-tab-body { border-color: transparent; }
+.dock-tab:hover { --shade: rgba(255, 255, 255, 0.08); }
+.dock-tab.active { z-index: 39; transform: translate(var(--open-dx, 0px), var(--open-dy, 0px)); }
+/* Behind the open zone: under it (its shadow falls on them), a little darker, reaching just under it. */
+/* A tab of the open one's block, or one an open zone covers: the same sheet as always (its own zone's
+   look), beside the open tab or tucked just under the open zone. */
+.dock-tab.riding { z-index: 37; transform: translate(var(--ride-dx, 0px), var(--ride-dy, 0px)); }
+.dock-tab.riding.tucked { --tuck: 5px; }
+.dock-tab.editing { transition: none; cursor: grabbing; }
+.dock-tab.following { transition: none; }
+.dock-tab.editing .dock-tab-body { box-shadow: 0 0 0 1px var(--accent), var(--shadow-flyout); }
+.dock-tab.lifted { opacity: 0.25; }
+.dock-tab.drop-target .dock-tab-body { box-shadow: inset 0 0 0 2px var(--accent); }
+.dock-tab-title { font-size: calc(12px * var(--tab-scale)); font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+/* Background off: no sheet, only a light shade from the tab's outer side (and a shadow under the text). */
+.dock-tab.fade .dock-tab-body {
+  background: linear-gradient(var(--fade-dir), var(--tab-fade), transparent);
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+  box-shadow: none; border-color: transparent;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
+  transition: filter var(--fast) var(--ease), opacity var(--fast) var(--ease);
+}
+.dock-tab.fade:hover .dock-tab-body { filter: brightness(1.35); }
+.dock-tab.fade.riding .dock-tab-body { opacity: 0.8; }
+/* The shade starts at the tab's outer side (away from the screen edge and its zone) and fades in. */
+.dock-tab.dock-left { --fade-dir: to left; }
+.dock-tab.dock-right { --fade-dir: to right; }
+.dock-tab.dock-top { --fade-dir: to top; }
+.dock-tab.dock-bottom { --fade-dir: to bottom; }
+
+/* Square on the screen-edge side, rounded on the side that sticks out; tabs joined in a block keep
+   nearly square corners between them. Side tabs read upwards on the left, downwards on the right. */
+.dock-tab.dock-left .dock-tab-body, .dock-tab.dock-right .dock-tab-body { writing-mode: vertical-rl; padding: calc(10px * var(--tab-scale)) 0; }
+.dock-tab.dock-left .dock-tab-body { border-radius: 0 var(--r) var(--r) 0; border-left: 0; }
+.dock-tab.dock-left .dock-tab-title { transform: rotate(180deg); }
+.dock-tab.dock-right .dock-tab-body { border-radius: var(--r) 0 0 var(--r); border-right: 0; }
+.dock-tab.dock-top .dock-tab-body { border-radius: 0 0 var(--r) var(--r); border-top: 0; }
+.dock-tab.dock-bottom .dock-tab-body { border-radius: var(--r) var(--r) 0 0; border-bottom: 0; }
+.dock-tab.dock-left.join-prev .dock-tab-body { border-top-right-radius: 2px; }
+.dock-tab.dock-left.join-next .dock-tab-body { border-bottom-right-radius: 2px; }
+.dock-tab.dock-right.join-prev .dock-tab-body { border-top-left-radius: 2px; }
+.dock-tab.dock-right.join-next .dock-tab-body { border-bottom-left-radius: 2px; }
+.dock-tab.dock-top.join-prev .dock-tab-body { border-bottom-left-radius: 2px; }
+.dock-tab.dock-top.join-next .dock-tab-body { border-bottom-right-radius: 2px; }
+.dock-tab.dock-bottom.join-prev .dock-tab-body { border-top-left-radius: 2px; }
+.dock-tab.dock-bottom.join-next .dock-tab-body { border-top-right-radius: 2px; }
+/* Out with an open zone, a tab is part of a sheet: full round corners on its free end, no outline
+   (the zone's own edge carries on into it), a soft shadow only outwards. */
+.dock-tab.active .dock-tab-body, .dock-tab.riding .dock-tab-body { border-color: transparent; }
+.dock-tab.dock-left:is(.active, .riding) .dock-tab-body { border-radius: 0 var(--r) var(--r) 0; box-shadow: 5px 3px 12px rgba(0, 0, 0, 0.28); }
+.dock-tab.dock-right:is(.active, .riding) .dock-tab-body { border-radius: var(--r) 0 0 var(--r); box-shadow: -5px 3px 12px rgba(0, 0, 0, 0.28); }
+.dock-tab.dock-top:is(.active, .riding) .dock-tab-body { border-radius: 0 0 var(--r) var(--r); box-shadow: 3px 5px 12px rgba(0, 0, 0, 0.28); }
+.dock-tab.dock-bottom:is(.active, .riding) .dock-tab-body { border-radius: var(--r) var(--r) 0 0; box-shadow: 3px -5px 12px rgba(0, 0, 0, 0.28); }
+.dock-tab.fade:is(.active, .riding) .dock-tab-body { box-shadow: none; }
+
+/* The inward curves (fillets) where a tab meets its zone's edge: a corner square of the tab's own
+   look with a quarter circle cut out, on each side of the tab where the zone goes on past it. */
+.dock-fillet {
+  position: absolute;
+  display: none;
+  width: var(--r);
+  height: var(--r);
+  pointer-events: none;
+  background: linear-gradient(var(--shade), var(--shade)), var(--tab-bg, var(--zone-bg, var(--acrylic-tint)));
+  -webkit-backdrop-filter: blur(var(--zone-blur, 30px)) saturate(140%);
+  backdrop-filter: blur(var(--zone-blur, 30px)) saturate(140%);
+  -webkit-mask-image: radial-gradient(circle at var(--at), transparent calc(var(--r) - 0.5px), #000 var(--r));
+  mask-image: radial-gradient(circle at var(--at), transparent calc(var(--r) - 0.5px), #000 var(--r));
+}
+.dock-tab.fillet-before .dock-fillet.before, .dock-tab.fillet-after .dock-fillet.after { display: block; }
+.dock-tab.fade .dock-fillet.before, .dock-tab.fade .dock-fillet.after { display: none; } /* a shade has no edge to curve into */
+.dock-tab.dock-left .dock-fillet { left: var(--tuck); }
+.dock-tab.dock-left .dock-fillet.before { top: calc(-1 * var(--r)); --at: 100% 0%; }
+.dock-tab.dock-left .dock-fillet.after { top: 100%; --at: 100% 100%; }
+.dock-tab.dock-right .dock-fillet { right: var(--tuck); }
+.dock-tab.dock-right .dock-fillet.before { top: calc(-1 * var(--r)); --at: 0% 0%; }
+.dock-tab.dock-right .dock-fillet.after { top: 100%; --at: 0% 100%; }
+.dock-tab.dock-top .dock-fillet { top: var(--tuck); }
+.dock-tab.dock-top .dock-fillet.before { left: calc(-1 * var(--r)); --at: 0% 100%; }
+.dock-tab.dock-top .dock-fillet.after { left: 100%; --at: 100% 100%; }
+.dock-tab.dock-bottom .dock-fillet { bottom: var(--tuck); }
+.dock-tab.dock-bottom .dock-fillet.before { left: calc(-1 * var(--r)); --at: 0% 0%; }
+.dock-tab.dock-bottom .dock-fillet.after { left: 100%; --at: 100% 0%; }
+
+/* The zone itself: closed, slid off past its edge; open, flush against the edge with no border or
+   rounding on that side, so it comes out of the edge in one piece. */
+.docked {
+  z-index: 38;
+  box-shadow: var(--shadow-flyout);
+  transform: translate(0, 0);
+  transition: transform 240ms var(--ease), visibility 0s linear 240ms;
+}
+.docked.dock-open { transition: transform 240ms var(--ease), visibility 0s; }
+.docked:not(.dock-open) { visibility: hidden; pointer-events: none; box-shadow: none; }
+.docked.dock-left { border-left: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.docked.dock-right { border-right: 0; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.docked.dock-top { border-top: 0; border-top-left-radius: 0; border-top-right-radius: 0; }
+.docked.dock-bottom { border-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.docked.dock-left:not(.dock-open) { transform: translateX(-100%); }
+.docked.dock-right:not(.dock-open) { transform: translateX(100%); }
+.docked.dock-top:not(.dock-open) { transform: translateY(-100%); }
+.docked.dock-bottom:not(.dock-open) { transform: translateY(100%); }
+.docked.editing { transition: none; }
+/* Where the open tab starts level with the zone, the zone's corner there is square and the tab's
+   own corner there is square too: one straight edge from the screen edge to the tip of the tab. */
+.docked.tab-flush.dock-left { border-top-right-radius: 0; }
+.docked.tab-flush.dock-right { border-top-left-radius: 0; }
+.docked.tab-flush.dock-top { border-bottom-left-radius: 0; }
+.docked.tab-flush.dock-bottom { border-top-left-radius: 0; }
+.docked.tab-flush-end.dock-left { border-bottom-right-radius: 0; }
+.docked.tab-flush-end.dock-right { border-bottom-left-radius: 0; }
+.docked.tab-flush-end.dock-top { border-bottom-right-radius: 0; }
+.docked.tab-flush-end.dock-bottom { border-top-right-radius: 0; }
+
+/* While dragging: where a tab will go, and where a tab pulled off its edge becomes a zone. */
+.dock-ghost {
+  position: absolute;
+  z-index: 37;
+  border: 1.5px dashed var(--accent);
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  pointer-events: none;
+}
+.dock-ghost.dock-left { border-radius: 0 9px 9px 0; }
+.dock-ghost.dock-right { border-radius: 9px 0 0 9px; }
+.dock-ghost.dock-top { border-radius: 0 0 9px 9px; }
+.dock-ghost.dock-bottom { border-radius: 9px 9px 0 0; }
+.zone.docking { opacity: 0.45; }
+.zone-ghost {
+  position: absolute;
+  z-index: 37;
+  padding: 8px 12px;
+  border-radius: var(--radius-surface);
+  border: 1.5px dashed var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, rgba(20, 22, 28, 0.5));
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .docked, .dock-tab { transition: none; }
+}
+
+/* The look panel of a docked zone: its tab's name, and "same as the zone" among the tints. */
+.flyout-text {
+  width: 150px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(0, 0, 0, 0.25);
+  color: inherit;
+  font: inherit;
+}
+.flyout-text:focus { outline: none; border-color: var(--accent); }
+.swatch.same { position: relative; }
+.swatch.same::after {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  border: 1.5px dashed rgba(255, 255, 255, 0.8);
+}
+
+/* A system monitor's tab: its short readings (CPU 9% · RAM 20G · …), a label over each value. */
+.dock-tab-mini {
+  display: flex; align-items: center; justify-content: center; gap: 0;
+  writing-mode: horizontal-tb; /* upright on every edge */
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.mini-seg {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  width: calc(46px * var(--tab-scale, 1)); line-height: 1.05;
+}
+.mini-seg + .mini-seg { border-left: 1px dotted color-mix(in srgb, var(--zone-title, #fff) 35%, transparent); }
+/* On a side edge the readings are stacked, one under the other. */
+.dock-tab:is(.dock-left, .dock-right) .dock-tab-mini { flex-direction: column; }
+.dock-tab:is(.dock-left, .dock-right) .mini-seg { width: auto; height: calc(38px * var(--tab-scale, 1)); }
+.dock-tab:is(.dock-left, .dock-right) .mini-seg + .mini-seg { border-left: 0; border-top: 1px dotted color-mix(in srgb, var(--zone-title, #fff) 35%, transparent); }
+.mini-label { font-size: calc(8.5px * var(--tab-scale, 1)); font-weight: 600; letter-spacing: 0.06em; opacity: 0.7; }
+.mini-value { font-size: calc(12.5px * var(--tab-scale, 1)); font-weight: 700; }
+.mini-seg.hot .mini-value { color: #fb7185; }
+
+/* The page's own hover note (the browser's tooltip can land on another display). */
+.hover-note {
+  position: fixed;
+  z-index: 1000;
+  max-width: 320px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre-line;
+  color: var(--text, #fff);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(2px);
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+.hover-note.shown { opacity: 1; transform: none; }
+.hover-note:not(.shown) { visibility: hidden; transition: opacity 120ms ease, transform 120ms ease, visibility 0s linear 120ms; }

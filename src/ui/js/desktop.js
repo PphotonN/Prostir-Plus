@@ -7,7 +7,8 @@ import { t, setLanguage } from './i18n.js';
 import { cellSize, layoutDesktop, resolveDrop, toFraction, nearestCell, nearestFreeCell, cellPoint, containerRect, blockedCells, containerBounds, snapRect } from './layout.js';
 import { applyBackground, setPaused, backgroundReady, keepStill, sceneFrame } from './background.js';
 import { setSceneSaver } from './scene.js';
-import { initWidgets, syncWidgets, feedWidgets, setWidgetsHidden, setWidgetSaver, widgetMin, widgetFields, widgetOptions, setWidgetOptions } from './widgets.js';
+import { TAB_THICK, TAB_GAP, TAB_SCALE_MIN, TAB_SCALE_MAX, isEdge, canDock, stackDrawers, miniLength, miniThick, tabLength, tabScale, tabThick, edgeAt, layoutDocks, panelRect, tabShift, dockAtFor } from './dock.js';
+import { initWidgets, syncWidgets, feedWidgets, setWidgetsHidden, setWidgetSaver, widgetMin, widgetFields, widgetOptions, setWidgetOptions, miniKeys, fillMini } from './widgets.js';
 
 const root = document.getElementById('desktop');
 const background = document.getElementById('background');
@@ -36,6 +37,7 @@ widgetLayer.className = 'widget-layer';
 initWidgets({
   send, applyStyle: (element, container) => applyContainerStyle(element, container), placeAt: (element, rect) => placeAt(element, rect),
   toast: (message) => toast(message), get language() { return state.language; }, rerender: () => scheduleRender(),
+  reportError: (what, error) => reportRenderError(what, error),
 });
 on('widgetData', (message) => feedWidgets(message));
 on('widgetsHidden', ({ hidden }) => setWidgetsHidden(hidden));
@@ -92,14 +94,14 @@ on('state', (message) => {
   setLanguage(message.language);
   root.setAttribute('aria-label', t('desktop'));
   if (spaceChanged) {
+    openDocks.clear();
     state.items = [];
     itemsLoaded = false;
     selection.clear();
     focusName = anchorName = null;
     warnedBackground = false;
   }
-  render();
-  if (spaceChanged) awaitArrival(message.space.id);
+  try { render(); } finally { if (spaceChanged) awaitArrival(message.space.id); }
 });
 
 // After a switch: wait (briefly) until the new space's files and background picture are there,
@@ -167,6 +169,20 @@ function beginSpaceTransition(fromId, toId, spaces) {
   const lead = `translateX(${-dir * 1.5}%) scale(0.99)`;
   overlay.animate([{ transform: 'none' }, { transform: lead }], { duration: 180, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)', fill: 'forwards' });
   transition = { overlay, dir, lead };
+  armTransitionGuard(transition);
+}
+
+// Whatever happens to the new space (an error, a message that never comes), the still picture of
+// the old one never stays over the live desktop for more than a moment.
+function armTransitionGuard(t) {
+  t.guard = setTimeout(() => {
+    if (t.done) return;
+    console.warn('Space transition did not finish; removing its picture');
+    t.done = true;
+    t.overlay.remove();
+    root.classList.remove('space-in');
+    if (transition === t) transition = null;
+  }, 2500);
 }
 
 /**
@@ -184,6 +200,7 @@ function beginHandoff(url) {
   overlay.append(img);
   const t = { overlay, handoff: true };
   transition = t;
+  armTransitionGuard(t);
   img.decode().catch(() => {}).then(() => {
     if (!t.done) document.body.append(overlay); // already there? the live space is shown as it is
     requestAnimationFrame(() => requestAnimationFrame(() => send('handoffReady')));
@@ -250,6 +267,8 @@ on('created', (message) => {
 // ---- drops from other apps -------------------------------------------------------------------
 
 on('dropHover', (message) => {
+  if (message.x === -1) endSpring();
+  else springOver(message.containerId && root.querySelector(`.dock-tab[data-id="${CSS.escape(message.containerId)}"]`) ? message.containerId : null);
   dropHighlight?.classList.remove('drop-target');
   dropHighlight = null;
   if (message.x === -1 || !message.effect) return;
@@ -332,7 +351,8 @@ function sendRegions() {
     const visible = (e) => e.offsetParent !== null && !e.closest('[hidden]');
     send('regions', {
       items: iconElements().filter(visible).map((e) => ({ name: e.dataset.name, kind: e.dataset.kind, ...box(e) })),
-      containers: [...root.querySelectorAll('.zone, .bar')].map((e) => ({ id: e.dataset.id, ...box(e) })),
+      containers: [...root.querySelectorAll('.zone.dock-open'), ...root.querySelectorAll('.dock-tab[data-container]'), ...root.querySelectorAll('.zone:not(.docked), .bar')]
+        .map((e) => ({ id: e.dataset.id, ...box(e) })),
     });
   }, 50);
 }
@@ -348,7 +368,21 @@ function scheduleRender() {
   requestAnimationFrame(() => { renderQueued = false; render(); });
 }
 
+let rendering = false, renderPending = false;
 function render() {
+  // A rebuild can set off events (a box losing focus as it leaves the page) that ask for another
+  // one: that one waits until this has finished, instead of tearing the page down in the middle.
+  if (rendering) { renderPending = true; return; }
+  rendering = true;
+  try {
+    renderNow();
+  } finally {
+    rendering = false;
+    if (renderPending) { renderPending = false; queueMicrotask(render); }
+  }
+}
+
+function renderNow() {
   const space = state.space;
   if (!space) return;
   // Never rebuild the DOM under a drag or an open rename box; catch up when they end.
@@ -380,7 +414,7 @@ function render() {
   const showContainers = icons.showContainers !== false;
   const inContainer = new Set();
   if (showContainers)
-    for (const c of space.containers) for (const n of c.items) if (byName.has(n.toLowerCase())) inContainer.add(n.toLowerCase());
+    for (const c of space.containers) for (const n of c.items ?? []) if (byName.has(String(n).toLowerCase())) inContainer.add(String(n).toLowerCase());
 
   const positions = {};
   for (const [name, p] of Object.entries(space.positions ?? {})) positions[name.toLowerCase()] = p;
@@ -389,16 +423,30 @@ function render() {
   const minZone = (c) => (c.showHeader === false ? 10 : 34) + cellSize(icons, appearance).height + 14;
   const containers = showContainers
     ? space.containers.map((c) => {
-        if (c.kind === 'widget') {
-          const min = widgetMin(c);
-          return { container: c, members: [], rect: containerRect(c, 0, innerWidth, innerHeight, min.h, 0, min.w) };
-        }
-        const members = c.items.map((n) => byName.get(n.toLowerCase())).filter(Boolean);
-        const separators = c.kind === 'bar' ? c.items.filter(isSeparator).length : 0;
-        return { container: c, members, rect: containerRect(c, members.length, innerWidth, innerHeight, minZone(c), separators, Math.max(160, cellSize(icons, appearance).width + 16)) };
-      })
+        try {
+          if (c.kind === 'widget') {
+            const min = widgetMin(c);
+            return { container: c, members: [], rect: containerRect(c, 0, innerWidth, innerHeight, min.h, 0, min.w) };
+          }
+          const names = c.items ?? [];
+          const members = names.map((n) => byName.get(String(n).toLowerCase())).filter(Boolean);
+          const separators = c.kind === 'bar' ? names.filter(isSeparator).length : 0;
+          return { container: c, members, rect: containerRect(c, members.length, innerWidth, innerHeight, minZone(c), separators, Math.max(160, cellSize(icons, appearance).width + 16)) };
+        } catch (error) { reportRenderError(`container ${c?.kind} ${c?.id} (place)`, error); return null; }
+      }).filter(Boolean)
     : [];
-  lastBlocked = containers.map((c) => c.rect);
+  // Zones (and system monitors) docked to a screen edge: only their tab takes room; the zone itself
+  // opens beside the tab.
+  const docked = containers.filter((c) => canDock(c.container) && isEdge(c.container.dock));
+  const tabs = layoutDocks(docked.map((c) => ({ id: c.container.id, dock: c.container.dock, at: c.container.dockAt ?? 0.4, ...tabSize(c.container) })), innerWidth, innerHeight);
+  for (const c of docked) {
+    c.tab = tabs.get(c.container.id);
+    c.rect = panelRect(c.tab, c.rect, innerWidth, innerHeight);
+    c.tab.shift = tabShift(c.tab.edge, c.rect, c.tab);
+  }
+  dockBase = new Map(docked.map((c) => [c.container.id, { tab: c.tab, rect: c.rect }]));
+  for (const id of [...openDocks]) if (!docked.some((c) => c.container.id === id)) openDocks.delete(id);
+  lastBlocked = containers.map((c) => c.tab ?? c.rect);
   lastContainers = containers;
   lastLayout = layoutDesktop({
     items: loose, icons: { ...icons, positions }, appearance, width: innerWidth, height: innerHeight, blocked: lastBlocked,
@@ -410,12 +458,21 @@ function render() {
   let index = 0;
   const nextId = () => `item-${index++}`;
 
-  for (const { container, members, rect } of containers)
-    if (container.kind !== 'widget') fragment.append(container.kind === 'bar' ? makeBar(container, members, rect, nextId) : makeZone(container, members, rect, nextId));
+  // Each container and icon is built on its own: one that fails is left out (and logged), the
+  // rest of the desktop is still shown.
+  for (const { container, members, rect, tab } of containers) {
+    try {
+      if (container.kind === 'widget') { if (tab) fragment.append(makeTab(container, tab)); continue; }
+      if (tab) fragment.append(makeTab(container, tab), makeDockedZone(container, members, rect, nextId, tab));
+      else fragment.append(container.kind === 'bar' ? makeBar(container, members, rect, nextId) : makeZone(container, members, rect, nextId));
+    } catch (error) { reportRenderError(`container ${container.kind} ${container.id}`, error); }
+  }
   for (const { item, x, y } of lastLayout.placed) {
-    const element = makeIcon(item, nextId());
-    element.style.transform = `translate(${x}px, ${y}px)`;
-    fragment.append(element);
+    try {
+      const element = makeIcon(item, nextId());
+      element.style.transform = `translate(${x}px, ${y}px)`;
+      fragment.append(element);
+    } catch (error) { reportRenderError(`icon ${item?.name}`, error); }
   }
   if (lastLayout.overflow.length) fragment.append(makeOverflow(lastLayout.overflow, nextId));
   if (!state.items.length && !space.containers.length) {
@@ -425,17 +482,42 @@ function render() {
     fragment.append(hint);
   }
 
-  // Everything but the widget layer and an open flyout is rebuilt; those keep their state.
-  for (const child of [...root.children]) if (child !== widgetLayer && child !== flyout) child.remove();
+  // Everything but the widget layer, an open flyout and a name being typed is rebuilt; those keep
+  // their state (a name box taken off the page would lose focus and close half-typed).
+  for (const child of [...root.children]) {
+    if (child === widgetLayer || child === flyout || child.classList.contains('container-rename')) continue;
+    try { if (child.parentNode === root) child.remove(); } catch (error) { reportRenderError('clear', error); }
+  }
   if (!widgetLayer.isConnected) root.append(widgetLayer);
   root.insertBefore(fragment, widgetLayer);
   // The open settings flyout stays where it is: moving it in the page (even to the same place)
   // would drop a slider being dragged and make the panel flicker.
   if (flyout && root.lastElementChild !== flyout) root.append(flyout);
-  syncWidgets(widgetLayer, containers.filter((c) => c.container.kind === 'widget'));
-  updateSelectionClasses();
-  settlePositions(positions);
-  sendRegions();
+  const widgets = containers.filter((c) => c.container.kind === 'widget');
+  // The steps after the rebuild are kept apart too: a failing one must not stop the others.
+  const step = (name, fn) => { try { fn(); } catch (error) { reportRenderError(name, error); } };
+  step('widgets', () => syncWidgets(widgetLayer, widgets));
+  step('widget tabs', () => {
+    for (const { container, rect, tab } of widgets) {
+      const element = widgetLayer.querySelector(`.widget[data-id="${CSS.escape(container.id)}"]`);
+      if (element) dockClasses(element, container, rect, tab);
+    }
+  });
+  step('selection', updateSelectionClasses);
+  if (openDocks.size) step('open tabs', showOpenDocks); // the open zones (side by side on an edge) and the tabs riding with them
+  step('positions', () => settlePositions(positions));
+  step('regions', sendRegions);
+}
+
+/** A part of the desktop that could not be drawn: written to the host's log, the rest goes on. */
+const renderErrorsSent = new Set();
+function reportRenderError(what, error) {
+  console.error(`Desktop: ${what} could not be drawn`, error);
+  const text = `${what}: ${error?.stack || error}`.slice(0, 2000);
+  // Each different error once, so a part that fails on every render does not flood the log.
+  if (renderErrorsSent.has(text) || renderErrorsSent.size >= 30) return;
+  renderErrorsSent.add(text);
+  send('pageError', { page: 'desktop.html', text });
 }
 
 /**
@@ -445,8 +527,8 @@ function render() {
 function settlePositions(saved) {
   if (!itemsLoaded) return;
   // Zones and bars from older versions are stored as fractions of the screen; anchor them once.
-  for (const { container, rect } of lastContainers)
-    if (!container.ax) saveContainerRect(container, rect);
+  for (const { container, rect, tab } of lastContainers)
+    if (!container.ax && !tab) saveContainerRect(container, rect);
   if (state.space.icons.mode === 'auto') return;
   const missing = lastLayout.placed.filter((p) => !saved[p.item.name.toLowerCase()]?.ax);
   if (missing.length) savePositions(missing.map((p) => ({ name: p.item.name, x: p.x, y: p.y })));
@@ -465,7 +547,7 @@ function makeIcon(item, id, variant = 'desktop') {
   element.dataset.name = item.name;
   element.dataset.kind = item.kind;
   element.setAttribute('role', 'option');
-  element.title = variant === 'bar' ? item.label : `${item.label}\n${item.typeName}`;
+  element.title = variant === 'bar' ? item.label : itemTip(item);
 
   const img = document.createElement('img');
   img.className = 'glyph';
@@ -487,6 +569,75 @@ function makeIcon(item, id, variant = 'desktop') {
   return element;
 }
 
+/** The hover note of a file, folder or shortcut: its name, type, size (files) and when it changed. */
+function itemTip(item) {
+  const lines = [item.label];
+  if (item.typeName) lines.push(item.typeName);
+  if (item.kind === 'file' && Number.isFinite(item.size)) lines.push(t('tipSize', formatSize(item.size)));
+  if (item.modified > 0) {
+    const lang = document.documentElement.lang === 'en' ? 'en-GB' : 'uk-UA';
+    lines.push(t('tipModified', new Date(item.modified).toLocaleString(lang, { dateStyle: 'medium', timeStyle: 'short' })));
+  }
+  return lines.join('\n');
+}
+
+function formatSize(bytes) {
+  const units = t('sizeUnits');
+  let value = Math.max(0, bytes), unit = 0;
+  while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++; }
+  const lang = document.documentElement.lang === 'en' ? 'en-GB' : 'uk-UA';
+  const digits = unit === 0 || value >= 100 ? 0 : 1;
+  return `${value.toLocaleString(lang, { maximumFractionDigits: digits })} ${units[unit]}`;
+}
+
+// ---- hover notes ------------------------------------------------------------------------------
+// The browser's own tooltips do not know which screen a desktop page is on (it lives inside
+// Explorer's desktop), so they can pop up on another display. The page shows its own note instead,
+// beside the pointer on the same screen: each `title` is moved to `data-tip` when first hovered.
+const hoverNote = document.createElement('div');
+hoverNote.className = 'hover-note acrylic';
+hoverNote.setAttribute('role', 'tooltip');
+let noteTimer = 0, noteFor = null, notePoint = { x: 0, y: 0 };
+function hideNote() {
+  clearTimeout(noteTimer);
+  noteFor = null;
+  hoverNote.classList.remove('shown');
+}
+function placeNote() {
+  const pad = 8, gap = 18;
+  const w = hoverNote.offsetWidth, h = hoverNote.offsetHeight;
+  let x = notePoint.x + 12, y = notePoint.y + gap;
+  if (x + w > innerWidth - pad) x = Math.max(pad, innerWidth - pad - w);
+  if (y + h > innerHeight - pad) y = Math.max(pad, notePoint.y - gap - h);
+  hoverNote.style.left = `${x}px`;
+  hoverNote.style.top = `${y}px`;
+}
+document.addEventListener('pointerover', (event) => {
+  const target = event.target.closest?.('[title], [data-tip]');
+  if (target?.hasAttribute('title')) {
+    const text = target.getAttribute('title');
+    target.removeAttribute('title');
+    if (text) target.dataset.tip = text; else delete target.dataset.tip;
+  }
+  if (!target?.dataset.tip || gesture) { if (noteFor !== target) hideNote(); return; }
+  if (noteFor === target) return;
+  hideNote();
+  noteFor = target;
+  noteTimer = setTimeout(() => {
+    if (noteFor !== target || !target.isConnected || gesture) return;
+    hoverNote.textContent = target.dataset.tip;
+    if (!hoverNote.isConnected) document.body.append(hoverNote);
+    hoverNote.classList.add('shown');
+    placeNote();
+  }, 600);
+}, true);
+document.addEventListener('pointermove', (event) => {
+  notePoint = { x: event.clientX, y: event.clientY };
+  if (noteFor && !noteFor.contains(event.target)) hideNote();
+}, true);
+for (const type of ['pointerdown', 'wheel', 'keydown', 'pointerleave']) document.addEventListener(type, hideNote, true);
+window.addEventListener('blur', hideNote);
+
 function placeAt(element, rect) {
   Object.assign(element.style, { left: `${rect.x}px`, top: `${rect.y}px`, width: `${rect.width}px`, height: `${rect.height}px` });
 }
@@ -495,8 +646,8 @@ function makeZone(container, members, rect, nextId) {
   const zone = document.createElement('section');
   zone.className = 'zone acrylic';
   zone.dataset.id = container.id;
-  const headless = container.showHeader === false;
-  zone.classList.toggle('collapsed', !!container.collapsed && !headless);
+  // A zone on a screen edge has its name on its tab: its drawer shows no header to repeat it.
+  const headless = container.showHeader === false || isEdge(container.dock);
   zone.classList.toggle('locked', !!container.locked);
   zone.classList.toggle('headless', headless);
   applyContainerStyle(zone, container);
@@ -511,20 +662,13 @@ function makeZone(container, members, rect, nextId) {
   }
   const header = document.createElement('header');
   header.className = 'zone-header';
-  const toggle = document.createElement('button');
-  toggle.className = 'zone-toggle';
-  toggle.type = 'button';
-  toggle.tabIndex = -1;
-  toggle.setAttribute('aria-expanded', String(!container.collapsed));
-  toggle.setAttribute('aria-label', container.collapsed ? t('expand') : t('collapse'));
-  toggle.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const title = document.createElement('span');
   title.className = 'zone-title';
   title.textContent = container.showTitle === false ? '' : container.name;
   const count = document.createElement('span');
   count.className = 'zone-count';
-  count.textContent = container.collapsed ? t('collapsed', members.length) : t('items', members.length);
-  header.append(toggle, title);
+  count.textContent = t('items', members.length);
+  header.append(title);
   if (container.locked) header.append(lockGlyph());
   header.append(count);
   if (!headless) zone.append(header);
@@ -534,25 +678,130 @@ function makeZone(container, members, rect, nextId) {
   body.dataset.container = container.id;
   body.setAttribute('role', 'group');
   body.setAttribute('aria-label', container.name);
-  const open = !container.collapsed || headless;
   const arrange = container.arrange ?? 'grid';
   body.classList.add(`arrange-${arrange}`);
-  if (open) fillZone(body, container, members, rect, nextId, arrange);
-  if (open && !members.length && arrange !== 'shelves') {
+  fillZone(body, container, members, rect, nextId, arrange);
+  if (!members.length && arrange !== 'shelves') {
     const hint = document.createElement('p');
     hint.className = 'zone-empty';
     hint.textContent = t('emptyZone');
     body.append(hint);
   }
   zone.append(body);
+  const handles = { right: ['w', 's', 'sw'], bottom: ['e', 'n', 'ne'] }[container.dock] ?? ['e', 's', 'se'];
   if (!container.locked && open)
-    for (const edge of ['e', 's', 'se']) {
+    for (const edge of handles) {
       const handle = document.createElement('div');
       handle.className = `resize resize-${edge}`;
       handle.dataset.edge = edge;
       zone.append(handle);
     }
   return zone;
+}
+
+/** A tab's length and thickness: its title, or (a system monitor's) a cell per reading. */
+function tabSize(container) {
+  const scale = tabScale(container.style);
+  if (container.kind === 'widget') {
+    const side = container.dock === 'left' || container.dock === 'right';
+    return { length: miniLength(miniKeys(container).length, scale, side), thick: miniThick(scale, side) };
+  }
+  return { length: tabLength(container.name, scale), thick: tabThick(scale) };
+}
+
+/** The tab of a zone docked to a screen edge; files dropped on it go into the zone. */
+function makeTab(container, tab) {
+  const element = document.createElement('div');
+  element.className = `dock-tab dock-${tab.edge}`;
+  element.dataset.id = container.id;
+  // Files dropped on a zone's tab go into the zone; a system monitor holds no files.
+  if (container.kind !== 'widget') element.dataset.container = container.id;
+  element.dataset.length = String(tab.length);
+  element.dataset.thick = String(tab.ownThick ?? tab.thick); // its own; in a block it stands as thick as the thickest
+  // While its zone is open the tab rides out on the zone's outer side.
+  element.style.setProperty('--open-dx', `${tab.shift?.dx ?? 0}px`);
+  element.style.setProperty('--open-dy', `${tab.shift?.dy ?? 0}px`);
+  element.classList.toggle('join-prev', tab.joinPrev);
+  element.classList.toggle('join-next', tab.joinNext);
+  element.classList.toggle('active', openDocks.has(container.id));
+  element.classList.toggle('locked', !!container.locked);
+  element.title = `${container.name}\n${t(container.locked ? 'dockTabLockedTip' : container.kind === 'widget' ? 'dockMiniTip' : 'dockTabTip')}`;
+  element.setAttribute('role', 'button');
+  element.setAttribute('aria-label', container.name);
+  applyTabStyle(element, container);
+  placeAt(element, tab);
+  // The tab's body, and two small inward curves where it meets its open zone (shown while it is out).
+  const body = document.createElement('div');
+  body.className = 'dock-tab-body acrylic';
+  if (container.kind === 'widget') {
+    // A system monitor's tab: its short readings, kept current as samples come in.
+    const mini = document.createElement('span');
+    mini.className = 'dock-tab-mini';
+    mini.dataset.id = container.id;
+    fillMini(mini, container);
+    body.append(mini);
+    element.classList.add('mini');
+  } else {
+    const title = document.createElement('span');
+    title.className = 'dock-tab-title';
+    title.textContent = container.name;
+    body.append(title);
+  }
+  const before = Object.assign(document.createElement('i'), { className: 'dock-fillet before' });
+  const after = Object.assign(document.createElement('i'), { className: 'dock-fillet after' });
+  element.append(body, before, after);
+  return element;
+}
+
+const luminance = (hex) => {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+
+/**
+ * A tab's look: its zone's look, or its own tint, never see-through (a tab must stay findable even
+ * when its zone has no background), at its own size; the title turns dark on a light tint.
+ */
+function applyTabStyle(element, container) {
+  applyContainerStyle(element, container);
+  const s = { ...DEFAULT_STYLE, ...(container.style ?? {}) };
+  const own = isHex(s.tabColor);
+  const tint = own ? s.tabColor : isHex(s.color) ? s.color : DEFAULT_STYLE.color;
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(tint.slice(i, i + 2), 16));
+  const zoneOpacity = Math.min(1, Math.max(0, Number(s.opacity) || 0));
+  // The tab is the same sheet as its zone or monitor: its colour, see-through and blur. A tab of
+  // its own tint stays solid enough to find. With the background off, only a light shade runs in
+  // from the screen edge, so the name or readings can still be read.
+  const fade = !own && zoneOpacity < 0.04;
+  element.classList.toggle('fade', fade);
+  element.style.setProperty('--tab-bg', `rgba(${r}, ${g}, ${b}, ${own ? Math.max(0.6, zoneOpacity) : zoneOpacity})`);
+  element.style.setProperty('--tab-fade', `rgba(${r}, ${g}, ${b}, 0.5)`);
+  element.style.setProperty('--tab-scale', String(tabScale(s)));
+  const text = isHex(s.titleColor) ? s.titleColor : '#ffffff';
+  element.style.setProperty('--zone-title', !fade && (own || zoneOpacity > 0.5) && luminance(tint) > 0.6 && luminance(text) > 0.5 ? '#111111' : text);
+  element.classList.remove('clear');
+}
+
+/** A docked zone: an ordinary zone (all its file handling), shown beside its tab while open. */
+function makeDockedZone(container, members, rect, nextId, tab) {
+  const zone = makeZone(container, members, rect, nextId);
+  dockClasses(zone, container, rect, tab);
+  return zone;
+}
+
+/** Marks a zone or widget as the drawer of its tab (or as an ordinary one again when `tab` is null). */
+function dockClasses(element, container, rect, tab) {
+  element.classList.remove('docked', 'dock-left', 'dock-right', 'dock-top', 'dock-bottom', 'tab-flush', 'tab-flush-end', 'dock-open');
+  element.removeAttribute('aria-hidden');
+  if (!tab) return;
+  element.classList.add('docked', `dock-${tab.edge}`);
+  // The open tab is level with one end of the zone: that corner is square, so the two run on in one line.
+  const flush = tab.shift?.flush ?? 'start';
+  element.classList.toggle('tab-flush', flush === 'start');
+  element.classList.toggle('tab-flush-end', flush === 'end');
+  const open = openDocks.has(container.id);
+  element.classList.toggle('dock-open', open);
+  element.setAttribute('aria-hidden', String(!open));
 }
 
 /** Lays out a zone's files: a grid, shelves split by lines, a list, or free cells of a grid. */
@@ -707,7 +956,7 @@ function makeOverflow(items, nextId) {
 
 // ---- selection -------------------------------------------------------------------------------
 
-const iconElements = () => [...root.querySelectorAll('.icon')];
+const iconElements = () => [...root.querySelectorAll('.icon')].filter((e) => !e.closest('.zone.docked:not(.dock-open)'));
 const elementOf = (name) => iconElements().find((e) => e.dataset.name.toLowerCase() === name?.toLowerCase());
 
 /** Visible icons in reading order for this desktop: column by column, then top to bottom. */
@@ -760,7 +1009,7 @@ root.addEventListener('pointerdown', (event) => {
     return;
   }
   const icon = event.target.closest('.icon');
-  if (event.target.closest('.zone-toggle, .overflow-chip')) return;
+  if (event.target.closest('.overflow-chip')) return;
   root.focus({ preventScroll: true });
 
   if (event.button === 2) {
@@ -772,6 +1021,19 @@ root.addEventListener('pointerdown', (event) => {
 
   if (event.target.closest('.flyout')) return;
   closeFlyout();
+  const tabElement = event.target.closest('.dock-tab');
+  if (tabElement) {
+    const container = state.space.containers.find((c) => c.id === tabElement.dataset.id);
+    if (!container) return;
+    const zone = root.querySelector(`.docked[data-id="${CSS.escape(container.id)}"]`);
+    gesture = {
+      kind: 'tab', element: tabElement, container, startX: event.clientX, startY: event.clientY, moved: false,
+      length: Number(tabElement.dataset.length) || 100,
+      size: { width: zone?.offsetWidth || 320, height: zone?.offsetHeight || 240 },
+    };
+    root.setPointerCapture(event.pointerId);
+    return;
+  }
   const sep = event.target.closest('.bar-sep, .shelf-line');
   if (sep) {
     const owner = sep.closest('[data-container]');
@@ -836,6 +1098,10 @@ root.addEventListener('pointermove', (event) => {
     moveContainer(dx, dy, event.altKey);
     return;
   }
+  if (gesture.kind === 'tab') {
+    moveTab(event, dx, dy);
+    return;
+  }
   if (gesture.kind === 'separator') {
     moveSeparator(event, dx, dy);
     return;
@@ -851,9 +1117,11 @@ root.addEventListener('pointermove', (event) => {
 root.addEventListener('pointerup', (event) => {
   if (!gesture) return;
   const g = gesture;
+  try {
   if (g.kind === 'container') {
     finishContainer(g);
-    if (!g.moved && g.header && isDoubleClick('zone:' + g.container.id, event)) toggleZone(g.container.id);
+  } else if (g.kind === 'tab') {
+    finishTab(g);
   } else if (g.kind === 'separator') {
     finishSeparator(g, event);
   } else if (g.kind === 'icon') {
@@ -866,7 +1134,13 @@ root.addEventListener('pointerup', (event) => {
   } else {
     g.box?.remove();
   }
-  gesture = null;
+  } catch (error) {
+    // A gesture that fails to finish must not leave the desktop frozen (render waits for it).
+    reportRenderError(`finishing a ${g.kind} gesture`, error);
+    g.renderAfter = true;
+  } finally {
+    if (gesture === g) gesture = null;
+  }
   if (g.renderAfter) render();
 });
 
@@ -884,15 +1158,10 @@ function isDoubleClick(key, event) {
   return hit;
 }
 
-root.addEventListener('click', (event) => {
-  const toggle = event.target.closest('.zone-toggle');
-  if (toggle) toggleZone(toggle.closest('.zone').dataset.id);
-});
-
 root.addEventListener('contextmenu', (event) => {
   event.preventDefault();
   const icon = event.target.closest('.icon');
-  const container = !icon && event.target.closest('.zone, .bar, .widget');
+  const container = !icon && event.target.closest('.zone, .bar, .widget, .dock-tab');
   if (container) {
     send('containerMenu', { id: container.dataset.id, x: event.clientX, y: event.clientY });
     return;
@@ -923,6 +1192,30 @@ function moveContainer(dx, dy, free) {
   else {
     if (g.edge.includes('e')) r.width += dx;
     if (g.edge.includes('s')) r.height += dy;
+    if (g.edge.includes('w')) { r.x += dx; r.width -= dx; }
+    if (g.edge.includes('n')) { r.y += dy; r.height -= dy; }
+  }
+  // An open zone on a screen edge stays a drawer: sized, it stays flush with its edge and its tab
+  // keeps to its outer side; moved by its header, it slides along its edge with its tab, until it
+  // is pulled well away from the edge, when it becomes an ordinary zone where it is let go.
+  if (g.element.classList.contains('docked') && isEdge(g.container.dock) && moveDrawer(g, r, dx, dy, free)) return;
+  // A zone brought to a screen edge (the pointer within reach of it) becomes a tab there.
+  if (!g.edge && canDock(g.container)) {
+    const e = edgeAt(g.startX + dx, g.startY + dy, innerWidth, innerHeight);
+    if (e.distance <= 24) {
+      const { length, thick } = tabSize(g.container);
+      g.dockTo = { edge: e.edge, at: dockAtFor(e.edge, e.along, length, innerWidth, innerHeight) };
+      previewTabs(g.container.id, g.dockTo, length, thick);
+      g.element.classList.add('docking');
+      placeAt(g.element, r);
+      drawGuides([]);
+      return;
+    }
+    if (g.dockTo) {
+      g.dockTo = null;
+      previewTabs(g.container.id, null);
+      g.element.classList.remove('docking');
+    }
   }
   // Alt moves freely; otherwise snap to screen/zone guides, or to an 8px grid.
   let guides = [];
@@ -937,10 +1230,91 @@ function moveContainer(dx, dy, free) {
     r.width = Math.min(Math.max(widget?.w ?? Math.max(160, cell.width + 16), r.width), innerWidth - r.x);
     const minH = widget?.h ?? (g.container.showHeader === false ? 10 : 34) + cellSize(state.space.icons, state.space.appearance).height + 14;
     r.height = Math.min(Math.max(minH, r.height), innerHeight - r.y);
+    // Sizing from the left or top keeps the opposite side where it is.
+    const right = g.rect.x + g.rect.width, bottom = g.rect.y + g.rect.height;
+    if (g.edge.includes('w')) r.x = Math.max(0, right - r.width);
+    if (g.edge.includes('n')) r.y = Math.max(0, bottom - r.height);
   }
   g.next = r;
   placeAt(g.element, r);
   drawGuides(guides);
+}
+
+/** How far a drawer is pulled away from its edge before it comes off it, px. */
+const UNDOCK_PULL = 110;
+
+/** Moves or sizes an open docked zone; false when it has been pulled off its edge (moved freely). */
+function moveDrawer(g, r, dx, dy, free) {
+  const edge = g.container.dock, id = g.container.id;
+  const W = innerWidth, H = innerHeight, across = edge === 'left' || edge === 'right';
+  const tab = root.querySelector(`.dock-tab[data-id="${CSS.escape(id)}"]`);
+  const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), Math.max(lo, hi));
+  if (g.edge) {
+    const widget = g.container.kind === 'widget' ? widgetMin(g.container) : null;
+    const cell = cellSize(state.space.icons, state.space.appearance);
+    const minW = widget?.w ?? Math.max(160, cell.width + 16);
+    const minH = widget?.h ?? (g.container.showHeader === false ? 10 : 34) + cell.height + 14;
+    const room = (tab ? Number(tab.dataset.thick) || TAB_THICK : TAB_THICK) + 8;
+    r.width = clamp(r.width, minW, W - (across ? room : 0));
+    r.height = clamp(r.height, minH, H - (across ? 0 : room));
+    // Sizing from the left or top keeps the opposite side where it is; the edge side stays flush.
+    if (g.edge.includes('w')) r.x = g.rect.x + g.rect.width - r.width;
+    if (g.edge.includes('n')) r.y = g.rect.y + g.rect.height - r.height;
+    if (edge === 'left') r.x = 0;
+    if (edge === 'right') r.x = W - r.width;
+    if (edge === 'top') r.y = 0;
+    if (edge === 'bottom') r.y = H - r.height;
+    r.x = clamp(r.x, 0, W - r.width);
+    r.y = clamp(r.y, 0, H - r.height);
+    g.next = r;
+    placeAt(g.element, r);
+    followDrawer(tab, edge, r);
+    return true;
+  }
+  const away = { left: dx, right: -dx, top: dy, bottom: -dy }[edge];
+  if (away < UNDOCK_PULL) {
+    if (g.undock) {
+      g.undock = false;
+      tab?.classList.remove('lifted');
+      root.querySelector('.zone-ghost')?.remove();
+    }
+    // Slide along the edge: the tab leads, the zone keeps level with it.
+    g.tabStart ??= tab ? (across ? tab.offsetTop : tab.offsetLeft) : (across ? g.rect.y : g.rect.x);
+    const size = across ? H : W;
+    g.dockSlide = { edge, at: clamp((g.tabStart + (across ? dy : dx)) / size, 0, 1) };
+    previewTabs(id, g.dockSlide);
+    const start = tab ? (across ? tab.offsetTop : tab.offsetLeft) : g.tabStart + (across ? dy : dx);
+    r = { ...g.rect };
+    if (across) r.y = clamp(start, 0, H - r.height);
+    else r.x = clamp(start, 0, W - r.width);
+    g.next = r;
+    placeAt(g.element, r);
+    followDrawer(tab, edge, r);
+    drawGuides([]);
+    return true;
+  }
+  // Pulled off the edge: the zone moves freely, its tab lifts off the edge and the others close up.
+  if (!g.undock) {
+    g.undock = true;
+    g.dockSlide = null;
+    previewTabs(id, null);
+    tab?.classList.add('lifted');
+  }
+  return false;
+}
+
+/** Keeps an open zone's tab (and the tabs behind it) on the zone's outer side while it changes. */
+function followDrawer(tab, edge, r) {
+  if (!tab) return;
+  const base = { x: tab.offsetLeft, y: tab.offsetTop, length: Number(tab.dataset.length) || (edge === 'left' || edge === 'right' ? tab.offsetHeight : tab.offsetWidth) };
+  const { dx, dy, flush } = tabShift(edge, r, base);
+  tab.style.setProperty('--open-dx', `${dx}px`);
+  tab.style.setProperty('--open-dy', `${dy}px`);
+  const zone = root.querySelector(`.docked[data-id="${CSS.escape(tab.dataset.id)}"]`);
+  zone?.classList.toggle('tab-flush', flush === 'start');
+  zone?.classList.toggle('tab-flush-end', flush === 'end');
+  for (const t of root.querySelectorAll('.dock-tab')) t.classList.add('following');
+  arrangeTabs();
 }
 
 function drawGuides(guides) {
@@ -955,18 +1329,311 @@ function drawGuides(guides) {
 }
 
 function finishContainer(g) {
-  g.element.classList.remove('editing');
+  g.element.classList.remove('editing', 'docking');
+  for (const t of root.querySelectorAll('.dock-tab.following, .dock-tab.lifted')) t.classList.remove('following', 'lifted');
   drawGuides([]);
-  if (!g.moved || !g.next) return;
-  saveContainerRect(g.container, g.next);
+  removeDockGhost();
+  if (!g.moved) return;
+  const c = g.container;
+  if (c.dock && g.dockSlide && !g.edge) {
+    // Slid along its edge: still a tab there, still open.
+    c.dockAt = g.dockSlide.at;
+    send('containerDock', { id: c.id, dock: g.dockSlide.edge, at: g.dockSlide.at });
+    g.renderAfter = true;
+    return;
+  }
+  if (g.dockTo) {
+    dock(c, g.dockTo);
+    g.renderAfter = true;
+    return;
+  }
+  if (!g.next) return;
+  if (c.dock && !g.edge && g.undock) {
+    // A docked zone pulled away by its header: an ordinary zone again, where it was let go.
+    undock(c, g.next);
+    g.renderAfter = true;
+    return;
+  }
+  saveContainerRect(c, g.next);
+  g.renderAfter = true;
+}
+
+// ---- tabs on screen edges (docked zones) ---------------------------------------------------
+
+// The docked zones shown now, in the order they were opened (the last one in front). Each stays
+// out until its own tab is clicked again (or Esc closes them).
+const openDocks = new Set();
+let springTimer = 0, springFor = null;
+
+function dock(c, to) {
+  openDocks.delete(c.id);
+  Object.assign(c, { dock: to.edge, dockAt: to.at });
+  send('containerDock', { id: c.id, dock: to.edge, at: to.at });
+}
+
+function undock(c, rect) {
+  openDocks.delete(c.id);
+  c.dock = null;
+  saveContainerRect(c, rect);
+  send('containerDock', { id: c.id, dock: null });
+}
+
+/** Opens or closes one docked zone (the others stay as they are), without rebuilding the page. */
+function setDockOpen(id, open) {
+  clearTimeout(springTimer);
+  springFor = null;
+  openDocks.delete(id);
+  if (open) openDocks.add(id); // newest last: it wins the room on its edge
+  showOpenDocks();
+}
+
+function closeAllDocks() {
+  openDocks.clear();
+  showOpenDocks();
+}
+
+/**
+ * Shows the open docked zones and puts the tabs around them. Several open on one edge stand one
+ * after another (the next below the first, and so on) while there is room; never over each other.
+ */
+let slideTimer = 0;
+let dockBase = new Map(); // id -> { tab, rect }: where each docked zone opens by itself
+function showOpenDocks() {
+  // Open drawers never cover each other: where there is no room on an edge beside the ones already
+  // open, the older ones in a newer one's way close.
+  let placed;
+  for (let guard = 0; guard < 16; guard++) {
+    placed = stackDrawers([...openDocks], dockBase, innerWidth, innerHeight);
+    const list = [...placed]; // in the order opened
+    const meet = (a, b) => a.x < b.x + b.width - 0.5 && b.x < a.x + a.width - 0.5 && a.y < b.y + b.height - 0.5 && b.y < a.y + a.height - 0.5;
+    const edgeOf = (id) => dockBase.get(id)?.tab.edge;
+    const covered = list.find(([older, a], i) => list.slice(i + 1).some(([newer, b]) => edgeOf(newer) === edgeOf(older) && meet(a, b)));
+    if (!covered) break;
+    openDocks.delete(covered[0]);
+  }
+  const order = [...openDocks];
+  for (const [id, b] of dockBase) {
+    const rect = placed.get(id) ?? b.rect;
+    const zone = root.querySelector(`.docked[data-id="${CSS.escape(id)}"]`);
+    const tab = root.querySelector(`.dock-tab[data-id="${CSS.escape(id)}"]`);
+    if (zone && !zone.classList.contains('editing')) placeAt(zone, rect);
+    const shift = tabShift(b.tab.edge, rect, b.tab);
+    if (tab && !tab.classList.contains('following')) {
+      tab.style.setProperty('--open-dx', `${shift.dx}px`);
+      tab.style.setProperty('--open-dy', `${shift.dy}px`);
+    }
+    zone?.classList.toggle('tab-flush', shift.flush === 'start');
+    zone?.classList.toggle('tab-flush-end', shift.flush === 'end');
+  }
+  for (const zone of root.querySelectorAll('.docked')) {
+    const at = order.indexOf(zone.dataset.id);
+    zone.classList.toggle('dock-open', at >= 0);
+    zone.setAttribute('aria-hidden', String(at < 0));
+    zone.style.zIndex = at >= 0 ? String(38 + 3 * at) : '';
+  }
+  arrangeTabs();
+  sendRegions();
+  // Once the drawer has slid out (or in), tell the host where things are for drops from other programs.
+  clearTimeout(slideTimer);
+  slideTimer = setTimeout(sendRegions, 320);
+}
+
+/**
+ * Puts every tab of an edge in place around the open zones, always in the order they were set on
+ * the edge. An open zone's tab rides on its outer side, level with the nearer end of the zone. A
+ * closed tab the open zone covers stands just behind it, on its outer side, in reach to open as
+ * well or to drop files on; the other closed tabs stay on the screen edge, moved along it only as
+ * far as needed to keep them in order and apart. Where a tab meets a zone, small curves join them.
+ */
+function arrangeTabs() {
+  const edgeOf = (e) => ['left', 'right', 'top', 'bottom'].find((x) => e.classList.contains(`dock-${x}`));
+  const isSide = (edge) => edge === 'left' || edge === 'right';
+  const base = (e, edge) => (isSide(edge) ? e.offsetTop : e.offsetLeft);
+  const len = (e, edge) => (isSide(edge) ? e.offsetHeight : e.offsetWidth);
+  const TUCK = 5; // how far a tab behind an open zone reaches under it
+  const tucks = { left: [-TUCK, 0], right: [TUCK, 0], top: [0, -TUCK], bottom: [0, TUCK] };
+  const tabs = [...root.querySelectorAll('.dock-tab')];
+  const drawers = [...openDocks].map((id, index) => {
+    const tab = root.querySelector(`.dock-tab[data-id="${CSS.escape(id)}"]`);
+    const zone = root.querySelector(`.docked[data-id="${CSS.escape(id)}"]`);
+    if (!tab || !zone) return null;
+    const edge = edgeOf(tab);
+    const span = isSide(edge) ? [zone.offsetTop, zone.offsetTop + zone.offsetHeight] : [zone.offsetLeft, zone.offsetLeft + zone.offsetWidth];
+    const across = { left: [zone.offsetWidth - 1, 0], right: [-(zone.offsetWidth - 1), 0], top: [0, zone.offsetHeight - 1], bottom: [0, -(zone.offsetHeight - 1)] }[edge];
+    return { id, index, tab, zone, edge, span, across };
+  }).filter(Boolean);
+  for (const edge of ['left', 'right', 'top', 'bottom']) {
+    const size = isSide(edge) ? innerHeight : innerWidth;
+    const items = tabs.filter((t) => edgeOf(t) === edge).sort((a, b) => base(a, edge) - base(b, edge)).map((tab) => {
+      const own = drawers.find((d) => d.tab === tab);
+      const b0 = base(tab, edge), l = len(tab, edge);
+      let pos = b0;
+      if (own) {
+        const [d0, d1] = own.span;
+        pos = l < d1 - d0 && Math.abs(d1 - l - b0) < Math.abs(d0 - b0) ? d1 - l : d0;
+      }
+      return { tab, own, b0, l, pos };
+    });
+    // In order and apart: the open tabs hold their places, the closed ones move along as needed.
+    let prevEnd = -TAB_GAP;
+    for (const x of items) { if (!x.own) x.pos = Math.max(x.pos, prevEnd + TAB_GAP); prevEnd = x.pos + x.l; }
+    let limit = size;
+    for (let i = items.length - 1; i >= 0; i--) { const x = items[i]; if (!x.own) x.pos = Math.min(x.pos, limit - x.l); limit = x.pos - TAB_GAP; }
+    for (const x of items) if (!x.own) x.pos = Math.max(0, x.pos);
+    for (const { tab, own, b0, l, pos } of items) {
+      // The open zone this tab sits on: its own, or the frontmost open zone of the edge covering it.
+      let host = own;
+      if (!host) {
+        for (const d of drawers) {
+          if (d.edge === edge && pos + l > d.span[0] + 0.5 && pos < d.span[1] - 0.5 && (!host || d.index > host.index)) host = d;
+        }
+      }
+      const along = pos - b0;
+      const a = isSide(edge) ? [0, along] : [along, 0];
+      const active = !!own, riding = !own && (!!host || Math.abs(along) > 0.5);
+      let before = false, after = false;
+      if (host) { before = pos > host.span[0] + 0.5; after = pos + l < host.span[1] - 0.5; }
+      tab.classList.toggle('active', active);
+      tab.classList.toggle('riding', riding);
+      tab.classList.toggle('tucked', riding && !!host);
+      tab.classList.toggle('fillet-before', before);
+      tab.classList.toggle('fillet-after', after);
+      tab.style.zIndex = host ? String((active ? 39 : 37) + 3 * host.index) : '';
+      if (active) {
+        tab.style.setProperty('--open-dx', `${own.across[0] + a[0]}px`);
+        tab.style.setProperty('--open-dy', `${own.across[1] + a[1]}px`);
+        own.zone.classList.toggle('tab-flush', Math.abs(pos - own.span[0]) < 0.5);
+        own.zone.classList.toggle('tab-flush-end', Math.abs(pos + l - own.span[1]) < 0.5 && Math.abs(pos - own.span[0]) >= 0.5);
+      } else if (riding) {
+        const across = host ? host.across : [0, 0], tuck = host ? tucks[edge] : [0, 0];
+        tab.style.setProperty('--ride-dx', `${across[0] + tuck[0] + a[0]}px`);
+        tab.style.setProperty('--ride-dy', `${across[1] + tuck[1] + a[1]}px`);
+      }
+    }
+  }
+}
+
+/**
+ * While files are dragged: holding them over a tab opens its zone, which then stays open like a
+ * clicked one. `id` is the docked zone under the pointer (its tab or the open zone), or null.
+ */
+function springOver(id) {
+  if (id && openDocks.has(id)) {
+    clearTimeout(springTimer);
+    springFor = null;
+    return;
+  }
+  if (id && root.querySelector(`.dock-tab[data-id="${CSS.escape(id)}"]`)) {
+    if (springFor !== id) {
+      clearTimeout(springTimer);
+      springFor = id;
+      springTimer = setTimeout(() => setDockOpen(id, true), 450);
+    }
+  } else {
+    clearTimeout(springTimer);
+    springFor = null;
+  }
+}
+
+function endSpring() {
+  clearTimeout(springTimer);
+  springFor = null;
+}
+
+/**
+ * Lays the tabs out again with `id` placed at `to` (or lifted off its edge when `to` is null), so
+ * the other tabs make room while a tab or a zone is dragged. Without a tab of its own yet, `id`
+ * shows as an outline.
+ */
+function previewTabs(id, to, length, thick) {
+  const list = [];
+  for (const element of root.querySelectorAll('.dock-tab')) {
+    const c = state.space.containers.find((x) => x.id === element.dataset.id);
+    if (!c || c.id === id || !isEdge(c.dock)) continue;
+    list.push({ id: c.id, dock: c.dock, at: c.dockAt ?? 0.4, length: Number(element.dataset.length) || 100, thick: Number(element.dataset.thick) || TAB_THICK });
+  }
+  const own = root.querySelector(`.dock-tab[data-id="${CSS.escape(id)}"]`);
+  const ownLength = length ?? (Number(own?.dataset.length) || 100);
+  const ownThick = thick ?? (Number(own?.dataset.thick) || TAB_THICK);
+  if (to) list.push({ id, dock: to.edge, at: to.at, length: ownLength, thick: ownThick });
+  const placed = layoutDocks(list, innerWidth, innerHeight);
+  for (const element of root.querySelectorAll('.dock-tab')) {
+    const p = placed.get(element.dataset.id);
+    element.classList.toggle('lifted', !p);
+    if (!p) continue;
+    placeAt(element, p);
+    element.className = element.className.replace(/\bdock-(left|right|top|bottom)\b/, `dock-${p.edge}`);
+    element.classList.toggle('join-prev', p.joinPrev);
+    element.classList.toggle('join-next', p.joinNext);
+  }
+  if (own || !to) { removeDockGhost(); return; }
+  let ghost = root.querySelector('.dock-ghost');
+  if (!ghost) {
+    ghost = document.createElement('div');
+    ghost.className = 'dock-ghost';
+    root.append(ghost);
+  }
+  const p = placed.get(id);
+  ghost.className = `dock-ghost dock-${p.edge}`;
+  placeAt(ghost, p);
+}
+
+function removeDockGhost() {
+  root.querySelector('.dock-ghost')?.remove();
+  root.querySelector('.zone-ghost')?.remove();
+}
+
+/** Dragging a tab: along its edge or onto another one; far from every edge it becomes a zone again. */
+function moveTab(event, dx, dy) {
+  const g = gesture;
+  if (!g.moved && Math.hypot(dx, dy) < 4) return;
+  if (g.container.locked) return;
+  if (!g.moved && openDocks.has(g.container.id)) setDockOpen(g.container.id, false);
+  g.moved = true;
+  g.element.classList.add('editing');
+  const e = edgeAt(event.clientX, event.clientY, innerWidth, innerHeight);
+  if (e.distance <= TAB_THICK * 3) {
+    g.dockTo = { edge: e.edge, at: dockAtFor(e.edge, e.along, g.length, innerWidth, innerHeight) };
+    g.undockTo = null;
+    root.querySelector('.zone-ghost')?.remove();
+    previewTabs(g.container.id, g.dockTo);
+    return;
+  }
+  g.dockTo = null;
+  const w = g.size.width, h = g.size.height;
+  const r = {
+    x: Math.min(Math.max(0, event.clientX - w / 2), innerWidth - w),
+    y: Math.min(Math.max(0, event.clientY - 17), innerHeight - h),
+    width: w, height: h,
+  };
+  g.undockTo = r;
+  previewTabs(g.container.id, null);
+  let ghost = root.querySelector('.zone-ghost');
+  if (!ghost) {
+    ghost = document.createElement('div');
+    ghost.className = 'zone-ghost';
+    ghost.textContent = g.container.name;
+    root.append(ghost);
+  }
+  placeAt(ghost, r);
+}
+
+function finishTab(g) {
+  g.element.classList.remove('editing');
+  removeDockGhost();
+  if (!g.moved) {
+    // A click opens a closed tab and closes an open one.
+    setDockOpen(g.container.id, !openDocks.has(g.container.id));
+    return;
+  }
+  if (g.dockTo) dock(g.container, g.dockTo);
+  else if (g.undockTo) undock(g.container, g.undockTo);
   g.renderAfter = true;
 }
 
 /** Stores a zone's or bar's on-screen rectangle (anchored to the nearest edge, size in px). */
 function saveContainerRect(c, rect) {
-  // A collapsed zone is anchored by its full (open) size, so expanding it doesn't move it.
-  const full = c.collapsed ? { ...rect, height: c.ph ?? c.height * innerHeight } : rect;
-  const b = containerBounds(full, innerWidth, innerHeight, c.kind);
+  const b = containerBounds(rect, innerWidth, innerHeight, c.kind);
   Object.assign(c, { x: b.x, y: b.y, ax: b.ax, dx: b.dx, ay: b.ay, dy: b.dy });
   if (c.kind !== 'bar') Object.assign(c, { width: b.w, height: b.h, pw: b.pw, ph: b.ph });
   send('containerBounds', { id: c.id, ...b });
@@ -1043,10 +1710,12 @@ function openFlyout(id) {
       current.style = { ...DEFAULT_STYLE, ...(current.style ?? {}), ...look };
       if (showHeader !== undefined) current.showHeader = showHeader;
       if (showTitle !== undefined) current.showTitle = showTitle;
-      const live = root.querySelector(`[data-id="${CSS.escape(id)}"]`);
-      if (live) applyContainerStyle(live, current);
+      // A docked zone has two elements: its tab and the zone itself.
+      for (const live of root.querySelectorAll(`.dock-tab[data-id="${CSS.escape(id)}"], .zone[data-id="${CSS.escape(id)}"], .bar[data-id="${CSS.escape(id)}"], .widget[data-id="${CSS.escape(id)}"]`))
+        if (live.classList.contains('dock-tab')) applyTabStyle(live, current);
+        else applyContainerStyle(live, current);
     }
-    if (showHeader !== undefined || showTitle !== undefined) render();
+    if (showHeader !== undefined || showTitle !== undefined || look.tabScale !== undefined) render();
     pending = { ...pending, ...patch };
     clearTimeout(timer);
     timer = setTimeout(() => { send('containerStyle', { id, ...pending }); pending = {}; }, persist ? 0 : 250);
@@ -1142,6 +1811,56 @@ function openFlyout(id) {
     }
     panel.append(Object.assign(document.createElement('div'), { className: 'flyout-section', textContent: t('widgetLook') }));
   }
+  if ((isZone || canDock(container)) && isEdge(container.dock)) {
+    // The tab of a zone (or monitor) on a screen edge: its name, size and its own tint.
+    panel.append(Object.assign(document.createElement('div'), { className: 'flyout-section', textContent: t('tabSection') }));
+    const name = Object.assign(document.createElement('input'), { type: 'text', className: 'flyout-text', value: container.name, maxLength: 80, spellcheck: false });
+    const rename = () => {
+      const value = name.value.trim();
+      const current = state.space.containers.find((c) => c.id === id);
+      if (!value || !current || value === current.name) return;
+      current.name = value;
+      heading.textContent = t('styleTitle', value);
+      send('containerName', { id, name: value });
+      render();
+    };
+    name.addEventListener('change', rename);
+    name.addEventListener('keydown', (event) => {
+      event.stopPropagation();
+      if (event.key === 'Enter') { rename(); name.blur(); }
+      if (event.key === 'Escape') { name.value = container.name; name.blur(); }
+    });
+    if (isZone) row(t('tabName'), name);
+    row(t('tabSize'), slider(TAB_SCALE_MIN * 100, TAB_SCALE_MAX * 100, 5, Math.round(tabScale(style) * 100), (v) => `${v}%`, (v) => changed({ tabScale: v / 100 })));
+    panel.append(Object.assign(document.createElement('div'), { className: 'flyout-label', textContent: t('tabTint') }));
+    const tints = document.createElement('div');
+    tints.className = 'swatches';
+    const paintTints = () => {
+      tints.replaceChildren();
+      const same = Object.assign(document.createElement('button'), { type: 'button', className: 'swatch same', title: t('tabTintSame') });
+      same.style.background = isHex(style.color) ? style.color : DEFAULT_STYLE.color;
+      same.setAttribute('aria-label', t('tabTintSame'));
+      same.classList.toggle('active', !isHex(style.tabColor));
+      same.addEventListener('click', () => { changed({ tabColor: null }, true); paintTints(); });
+      tints.append(same);
+      for (const color of ['#1e3a5f', '#2563eb', '#0f766e', '#15803d', '#a16207', '#c2410c', '#b91c1c', '#7c3aed', '#be185d', '#f5f5f4']) {
+        const b = Object.assign(document.createElement('button'), { type: 'button', className: 'swatch' });
+        b.style.background = color;
+        b.setAttribute('aria-label', color);
+        b.classList.toggle('active', color.toLowerCase() === String(style.tabColor ?? '').toLowerCase());
+        b.addEventListener('click', () => { changed({ tabColor: color }, true); paintTints(); });
+        tints.append(b);
+      }
+      const custom = Object.assign(document.createElement('input'), { type: 'color', className: 'swatch custom', title: t('customColor') });
+      custom.value = isHex(style.tabColor) ? style.tabColor : (isHex(style.color) ? style.color : DEFAULT_STYLE.color);
+      custom.addEventListener('input', () => changed({ tabColor: custom.value }));
+      custom.addEventListener('change', paintTints);
+      tints.append(custom);
+    };
+    paintTints();
+    panel.append(tints);
+    panel.append(Object.assign(document.createElement('div'), { className: 'flyout-section', textContent: t('tabZoneLook') }));
+  }
   // "Background" off leaves only the content: no fill, no border, no shadow, no blur behind.
   const reopenSoon = () => { closeFlyout(); setTimeout(() => openFlyout(id), 0); };
   const hasBackground = style.opacity > 0 || style.border !== false;
@@ -1197,7 +1916,7 @@ function openFlyout(id) {
   actions.className = 'flyout-actions';
   const reset = Object.assign(document.createElement('button'), { type: 'button', className: 'button', textContent: t('reset'), title: t('resetTip') });
   reset.addEventListener('click', () => {
-    changed({ ...kindDefault, ...(isZone ? { showHeader: true } : {}) }, true);
+    changed({ ...kindDefault, ...(isZone ? { showHeader: true, tabColor: null, tabScale: 1 } : {}) }, true);
     reopenSoon();
   });
   const done = Object.assign(document.createElement('button'), { type: 'button', className: 'button accent', textContent: t('done') });
@@ -1220,14 +1939,6 @@ on('placeNear', ({ names, fx, fy }) => {
   placeNamesAt(names, fx * innerWidth + 40, fy * innerHeight + 40);
   scheduleRender();
 });
-
-function toggleZone(id) {
-  const container = state.space.containers.find((c) => c.id === id);
-  if (!container) return;
-  container.collapsed = !container.collapsed;
-  send('collapse', { containerId: id, collapsed: container.collapsed });
-  render();
-}
 
 function updateMarquee(event) {
   const g = gesture;
@@ -1340,6 +2051,7 @@ function moveDrag(event, dx, dy) {
     g.highlight?.classList.add('drop-target');
     g.target = target;
   }
+  springOver(target?.closest?.('.dock-tab, .zone.docked')?.dataset.id ?? null);
   const free = target?.classList.contains('arrange-free');
   showInsertMark(target && !free && !target.classList.contains('icon') && !target.dataset.space ? target : null, event.clientX, event.clientY, g.names);
   showCellMark(free ? target : null, event.clientX, event.clientY);
@@ -1396,7 +2108,7 @@ function dropTargetAt(x, y) {
     const inset = Math.min(glyph.width, glyph.height) * 0.12;
     if (x > glyph.left + inset && x < glyph.right - inset && y > glyph.top + inset && y < glyph.bottom - inset) return icon;
   }
-  // Anywhere on a zone counts, its header too (a collapsed zone is only its header).
+  // Anywhere on a zone counts, its header too.
   return element?.closest('[data-container]') ?? element?.closest('.zone')?.querySelector('.zone-body') ?? null;
 }
 
@@ -1406,6 +2118,7 @@ function finishDrag(event) {
   g.highlight?.classList.remove('drop-target');
   root.querySelector('.insert-mark')?.remove();
   g.layer.remove();
+  endSpring();
   for (const element of root.querySelectorAll('.drag-source')) element.classList.remove('drag-source');
 
   send('dragState', { active: false });
@@ -1503,7 +2216,7 @@ function savePositions(pixels) {
 
 /** Position among a container's icons where dropped items go. */
 function insertionIndex(container, x, y, dragged) {
-  if (container.offsetParent === null) return -1; // collapsed: add at the end
+  if (container.offsetParent === null) return -1; // not shown: add at the end
   const vertical = container.closest('.bar.vertical');
   const icons = slotsOf(container).filter((e) => !dragged.includes(e.dataset.name ?? e.dataset.sep));
   const index = icons.findIndex((e) => {
@@ -1548,7 +2261,10 @@ function cancelGesture() {
   root.querySelector('.insert-mark')?.remove();
   gesture.highlight?.classList.remove('drop-target');
   for (const element of root.querySelectorAll('.drag-source')) element.classList.remove('drag-source');
-  const after = gesture.renderAfter;
+  removeDockGhost();
+  endSpring();
+  for (const element of root.querySelectorAll('.dock-tab.following, .dock-tab.lifted')) element.classList.remove('following', 'lifted');
+  const after = gesture.renderAfter || gesture.kind === 'tab' || gesture.kind === 'container' || !!gesture.dockTo;
   gesture = null;
   if (after) render();
 }
@@ -1567,7 +2283,7 @@ window.addEventListener('keydown', (event) => {
   const names = selectedNames();
   const handled = () => { event.preventDefault(); event.stopPropagation(); };
 
-  if (key === 'Escape') { handled(); if (gesture) cancelGesture(); else selectOnly(null); return; }
+  if (key === 'Escape') { handled(); if (gesture) cancelGesture(); else if (openDocks.size) closeAllDocks(); else selectOnly(null); return; }
   if (ctrl && !alt && key.toLowerCase() === 'a') { handled(); selection.clear(); for (const n of visualOrder()) selection.add(n); updateSelectionClasses(); return; }
   if (ctrl && !alt && (key.toLowerCase() === 'c' || key.toLowerCase() === 'x')) { handled(); if (names.length) send('copy', { names, cut: key.toLowerCase() === 'x' }); return; }
   if (ctrl && !alt && key.toLowerCase() === 'v') { handled(); send('paste'); return; }

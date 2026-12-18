@@ -1,6 +1,7 @@
 /* Desktop widgets — Fluent acrylic cards that share the zones' look settings. */
 
-.widget-layer { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
+/* No z-index of its own: a widget docked to a screen edge must slide out over the tabs (z 36+). */
+.widget-layer { position: absolute; inset: 0; pointer-events: none; }
 
 .widget {
   position: absolute;
@@ -339,3 +340,29 @@
 
 /* Anything a widget hides stays hidden, whatever display its own rule sets. */
 .widget [hidden] { display: none !important; }
+
+/* The playing program's own volume: a slim slider, top right of the player. */
+.media-progress-row { display: flex; align-items: center; gap: 0.65em; min-width: 0; margin-top: 0.5em; }
+.media-progress-row[hidden] { display: none; }
+.media-progress-row .media-progress { flex: 1; min-width: 0; margin-top: 0; }
+.widget-media.with-volume .media-times { flex: none; margin-left: 0; font-size: 0.78em; }
+.media-volume { display: flex; align-items: center; gap: 0.45em; margin-left: auto; width: min(44%, 8.5em); min-width: 4.5em; }
+.media-volume[hidden] { display: none; }
+.media-speaker { flex: none; width: 1.05em; height: 1.05em; opacity: 0.8; display: grid; }
+.media-speaker svg { width: 100%; height: 100%; }
+.media-speaker.muted .waves { opacity: 0.25; }
+.media-volume-range {
+  flex: 1; min-width: 0; height: 1.1em; margin: 0; background: transparent; cursor: pointer;
+  -webkit-appearance: none; appearance: none; --fill: 50%;
+}
+.media-volume-range::-webkit-slider-runnable-track {
+  height: 4px; border-radius: 2px;
+  background: linear-gradient(to right, var(--media-color, var(--accent)) var(--fill), rgba(255, 255, 255, 0.22) var(--fill));
+}
+.media-volume-range::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none; width: 12px; height: 12px; margin-top: -4px; border-radius: 50%;
+  background: #fff; box-shadow: 0 0 0 3px color-mix(in srgb, var(--media-color, var(--accent)) 55%, transparent), 0 1px 3px rgba(0, 0, 0, 0.4);
+  transition: transform 120ms var(--ease, ease);
+}
+.media-volume-range:hover::-webkit-slider-thumb, .media-volume-range:active::-webkit-slider-thumb { transform: scale(1.2); }
+.media-volume-range:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }

@@ -432,6 +432,8 @@ internal sealed class WidgetFeeds : IDisposable
                     position = Math.Round(Math.Max(0, position), 2),
                     measured = timeline?.LastUpdatedTime.ToUnixTimeMilliseconds() ?? 0,
                     rate = info?.PlaybackRate ?? 1,
+                    // The playing program's own volume in the mixer (null: it has no sound session now).
+                    volume = AppVolume.Get(s.SourceAppUserModelId ?? "") is float v ? Math.Round(v, 3) : (double?)null,
                 };
             }
             else coverTrack = null;
@@ -631,6 +633,14 @@ internal sealed class WidgetFeeds : IDisposable
             };
         }
         catch (Exception ex) { Log.Info($"Media control: {ex.Message}"); }
+    }
+
+    /// <summary>The now-playing slider: sets the playing program's own volume, not the system's.</summary>
+    public void SetVolume(double level)
+    {
+        var s = session;
+        if (s == null || double.IsNaN(level)) return;
+        AppVolume.Set(s.SourceAppUserModelId ?? "", (float)level);
     }
 
     public void Dispose()

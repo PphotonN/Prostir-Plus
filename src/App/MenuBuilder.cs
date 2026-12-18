@@ -72,13 +72,17 @@ internal sealed class MenuBuilder(ProstirApp app)
         var lockEntry = new MenuEntry(T("lock"), () => layout.UpdateContainer(space, c.Id, x => x.Locked = !x.Locked), c.Locked);
 
         if (c.Kind == "widget")
+        {
+            var widget = new List<MenuEntry> { new(T("widgetSettings"), () => window.EditWidget(c.Id)) };
+            if (c.Widget == "system") widget.Add(new(T("dockTab"), Children: DockEntries(layout, space, c)));
             return
             [
-                new(T("widgetSettings"), () => window.EditWidget(c.Id)),
+                ..widget,
                 lockEntry,
                 MenuEntry.Separator,
                 new(T("deleteWidget"), () => window.DeleteContainer(c.Id)),
             ];
+        }
 
         bool bar = c.Kind == "bar";
         var entries = new List<MenuEntry> { new(T("renameContainer"), () => window.BeginContainerRename(c.Id)) };
@@ -107,7 +111,7 @@ internal sealed class MenuBuilder(ProstirApp app)
             arrange.Add(new(T("arrangeZone"), () => layout.UpdateContainer(space, c.Id,
                 x => x.Items.Sort(StringComparer.Create(System.Globalization.CultureInfo.CurrentCulture, true)))));
             entries.Add(new(T("zoneArrange"), Children: arrange));
-            if (c.ShowHeader) entries.Add(new(c.Collapsed ? T("expandZone") : T("collapseZone"), () => layout.SetCollapsed(space, c.Id, !c.Collapsed)));
+            entries.Add(new(T("dockTab"), Children: DockEntries(layout, space, c)));
         }
         entries.Add(MenuEntry.Separator);
         entries.Add(new(T("containerLook"), () => window.EditContainerStyle(c.Id))); // header and title switches live there too
@@ -115,6 +119,19 @@ internal sealed class MenuBuilder(ProstirApp app)
         entries.Add(MenuEntry.Separator);
         entries.Add(new(T(bar ? "deleteBar" : "deleteZone"), () => window.DeleteContainer(c.Id)));
         return entries;
+    }
+
+    /// <summary>A tab on a screen edge: the zone (or monitor) shows only its tab and slides out when it is clicked.</summary>
+    private List<MenuEntry> DockEntries(LayoutService layout, Core.Space space, Core.Container c)
+    {
+        void Dock(string? edge) => layout.UpdateContainer(space, c.Id, x =>
+        {
+            x.Dock = edge;
+            if (edge != null) x.DockAt ??= 0.4;
+        });
+        var dock = LayoutService.DockEdges.Select(e => new MenuEntry(app.Text("dock_" + e), () => Dock(e), c.Dock == e)).ToList();
+        if (c.Dock != null) { dock.Add(MenuEntry.Separator); dock.Add(new(app.Text("dockNone"), () => Dock(null))); }
+        return dock;
     }
 
     private static string NewSeparator() => "|" + Guid.NewGuid().ToString("N")[..8];

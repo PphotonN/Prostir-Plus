@@ -27,15 +27,22 @@ Prostir+ takes the place of the Windows desktop. Each monitor shows its own *spa
 | **Zones, bars and widgets.** Files sorted into zones, shortcuts on a bar, a big clock and live system readings. | **Live 3D scenes.** Procedural backgrounds that react to the mouse, with a now-playing widget that follows the music. |
 | ![Home space with waves, a photo zone, a timer and an analog clock](docs/images/home.jpg) | ![Games space with the neon grid scene](docs/images/games.jpg) |
 | **One look for everything.** Glass cards that pick up the background, in any colour and transparency. | **As quiet or as bold as you like.** A space can be just a scene and a clock. |
+| ![Edge tabs: Documents open as a drawer on the left, the system monitor open on the right](docs/images/tabs-open.jpg) | ![Edge tabs: Downloads open on the left, Inbox open from the top edge](docs/images/tabs-open2.jpg) |
+| **Edge tabs (new in 1.1).** Zones fold into tabs on the screen edges and slide out like drawers; tabs keep their order and several can be open at once. | **Any edge, your colours.** Tabs on every side, each with its own name, size and tint; the system monitor shows short readings on its tab. |
+
+<p align="center">
+  <img src="docs/images/tabs.webp" alt="Opening and closing edge tabs" width="800">
+</p>
 
 ## What it does
 
 - **A space per display.** Real files with their Windows icons, the full Windows context menu with every extension, rename with F2, new folder, cut, copy and paste, Recycle Bin, double-click to open.
 - **Drag and drop everywhere.** From Explorer and back, out of archives (7-Zip, ZIP), between zones, bars, the desktop, other displays and other spaces. Moves and copies are done by Windows itself.
 - **Zones and bars.** Zones hold files as a grid, shelves, a list or a free grid. Bars hold shortcuts, with separators. Smart guides as in Figma when you move or resize. Colour, transparency, blur and border for each one; the title can be hidden.
+- **Edge tabs.** Drag a zone to a screen edge and it folds into a tab there, like the tab of a folder divider; click the tab and the zone slides out of the edge like a drawer, with the tab on its outer side; it stays open until you click the tab again. Hold dragged files over a tab and it opens for the drop. Tabs placed next to each other join into one block; drag a tab along the edge, to another edge, or away from the edge to make it an ordinary zone again. Each tab has its own name, size and tint (Look in its menu). The system monitor can sit on an edge too, with short readings (CPU, RAM, GPU, battery) on its tab.
 - **Backgrounds.** Colour or gradient, picture or slideshow, video, and **live 3D scenes**. Each kind remembers its settings, and recent backgrounds are one click away.
 - **Scenes you can add.** Five built-in scenes (Aurora, Droplets, Neon grid, Tunnel, Waves), each with its own settings. Add your own as a small package: a `scene.json` with settings and a GLSL shader. The [scene guide](src/scenes/README.md) is written so that an AI agent can make or port a scene from it.
-- **Widgets.** Clock (digital or analog, second time zone), calendar, system (processor, every graphics card, memory, page file, disk space, network, battery, uptime), notes, timer and stopwatch, and now playing for any Windows media player, with seven equalizer styles. They scale without distortion, and one click gives them all the same style.
+- **Widgets.** Clock (digital or analog, second time zone), calendar, system (processor, every graphics card, memory, page file, disk space, network, battery, uptime), notes, timer and stopwatch, and now playing for any Windows media player, with seven equalizer styles and an optional slider for the playing app's own volume. They scale without distortion, and one click gives them all the same style.
 - **Win+Tab overview** with live previews: hold Win and press Tab to step through spaces, release to switch. Windows Task View stays one button away.
 - **Your Windows desktop files** can be moved into a space and back: a real move, not a copy. The folder that holds the spaces can be on any drive.
 - **Light on the machine.** Scenes and video slow down and pause while you work in an app. Widgets do nothing while the desktop is covered. An energy saver (on battery, always, or off) lowers frame rate and resolution. On laptops with two graphics cards, Prostir+ draws on the integrated one.
@@ -49,7 +56,7 @@ Prostir+ takes the place of the Windows desktop. Each monitor shows its own *spa
 
 ## Install
 
-Download `Prostir-Setup-1.0.1.exe` from [Releases](https://github.com/PphotonN/Prostir-Plus/releases/latest) and run it.
+Download `Prostir-Setup-1.1.0.exe` from [Releases](https://github.com/PphotonN/Prostir-Plus/releases/latest) and run it.
 
 - It installs for your account only, without administrator rights, into `%LOCALAPPDATA%\Programs\Prostir`.
 - It adds a Start menu shortcut and, if you leave the box ticked, starts with Windows.
@@ -58,7 +65,7 @@ Download `Prostir-Setup-1.0.1.exe` from [Releases](https://github.com/PphotonN/P
 
 Remove it in **Settings → Apps → Prostir+**. Uninstalling never deletes the files on your spaces' desktops, and it asks whether to keep your settings.
 
-Silent install: `Prostir-Setup-1.0.1.exe /S [/D=<folder>] [/NOAUTOSTART] [/NOLAUNCH]`.
+Silent install: `Prostir-Setup-1.1.0.exe /S [/D=<folder>] [/NOAUTOSTART] [/NOLAUNCH]`.
 
 ## Build from source
 

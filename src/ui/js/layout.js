@@ -87,11 +87,11 @@ export function firstFreeCell(grid, occupied) {
 }
 
 /**
- * On-screen rectangle of a zone or bar (pixels). Zones use their saved bounds; a collapsed zone
- * is just its header. Bars size themselves to their buttons.
+ * On-screen rectangle of a zone or bar (pixels). Zones use their saved bounds; bars size
+ * themselves to their buttons.
  */
 export function containerRect(container, memberCount, width, height, minHeight = 80, separators = 0, minWidth = 160) {
-  const ZONE_HEADER = 34, BAR_BUTTON = 44, BAR_GAP = 4, BAR_PAD = 8, BAR_SEP = 9;
+  const BAR_BUTTON = 44, BAR_GAP = 4, BAR_PAD = 8, BAR_SEP = 9;
   if (container.kind === 'bar') {
     const slots = Math.max(1, memberCount) + separators;
     const length = BAR_PAD * 2 + Math.max(1, memberCount) * BAR_BUTTON + separators * BAR_SEP + (slots - 1) * BAR_GAP + 2;
@@ -103,12 +103,8 @@ export function containerRect(container, memberCount, width, height, minHeight =
   const fullW = container.pw ?? container.width * width;
   const fullH = container.ph ?? container.height * height;
   const w = Math.min(width, Math.max(minWidth, fullW));
-  const openH = Math.min(height, Math.max(minHeight, fullH));
-  const collapsed = container.kind === 'zone' && container.collapsed && container.showHeader !== false; // no header, nothing to collapse to
-  const h = collapsed ? ZONE_HEADER : openH;
-  // A collapsed zone keeps the position it has when open (it only loses height below its header).
-  const rect = place(container, w, openH, width, height);
-  return { ...rect, height: h };
+  const h = Math.min(height, Math.max(minHeight, fullH));
+  return place(container, w, h, width, height);
 }
 
 function place(container, w, h, width, height) {

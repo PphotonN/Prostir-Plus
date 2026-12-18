@@ -183,6 +183,7 @@ public sealed class StateStore : IDisposable
             {
                 c.Items = (c.Items ?? new()).Where(seen.Add).ToList();
                 c.Style ??= new ContainerStyle();
+                c.Collapsed = false; // zones no longer fold up; one folded by an older version opens again
                 if (c.Ax is not ("l" or "c" or "r") || c.Ay is not ("l" or "c" or "r")) c.Ax = c.Ay = null;
             }
         }

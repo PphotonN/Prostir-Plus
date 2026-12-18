@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
@@ -83,9 +84,28 @@ internal sealed class DesktopWindow : Form
         if (app.Options.Windowed) Theme.ApplyToTitleBar(Handle);
     }
 
+    /// <summary>
+    /// The window was destroyed from outside: Explorer, which holds it, ended (crashed, killed, or
+    /// restarted by an installer) and took the window and its browser view with it. WinForms would
+    /// quietly make a new, empty window the next time anything touches Handle, so the app must not
+    /// reuse this one: it builds a new desktop instead.
+    /// </summary>
+    public bool Lost
+    {
+        get => lost || web.IsDisposed; // the browser view disposes itself when its window is destroyed
+        private set => lost = value;
+    }
+    private bool lost;
+
     protected override void OnHandleDestroyed(EventArgs e)
     {
         dropTarget.Revoke(Handle);
+        if (!RecreatingHandle && !Disposing && !IsDisposed && !app.Exiting)
+        {
+            Lost = true;
+            ready = false;
+            app.DesktopLost(this);
+        }
         base.OnHandleDestroyed(e);
     }
 
@@ -137,6 +157,13 @@ internal sealed class DesktopWindow : Form
             Log.Info($"WebView2 process failed: {a.ProcessFailedKind}");
             if (a.ProcessFailedKind is CoreWebView2ProcessFailedKind.RenderProcessExited or CoreWebView2ProcessFailedKind.RenderProcessUnresponsive)
                 core.Reload();
+            else if (a.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited)
+            {
+                // Nothing left to reload in: a new desktop with a new browser view.
+                Lost = true;
+                ready = false;
+                app.DesktopLost(this);
+            }
         };
         core.Navigate($"https://{AppHost}/desktop.html");
     }
@@ -239,8 +266,16 @@ internal sealed class DesktopWindow : Form
 
     private void Send(object message)
     {
-        if (!ready || IsDisposed || web.CoreWebView2 == null) return;
+        if (!ready || Lost || IsDisposed || web.IsDisposed || web.CoreWebView2 == null) return;
         try { web.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(message, StateStore.Json)); }
+        catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException or COMException)
+        {
+            // The browser view is gone: say so once and let the app build a new desktop.
+            Log.Error("PostWebMessage (desktop replaced)", ex);
+            Lost = true;
+            ready = false;
+            app.DesktopLost(this);
+        }
         catch (Exception ex) { Log.Error("PostWebMessage", ex); }
     }
 
@@ -332,9 +367,6 @@ internal sealed class DesktopWindow : Form
                         msg.TryGetProperty("index", out var i) ? i.GetInt32() : -1,
                         msg.TryGetProperty("cell", out var cell) && cell.ValueKind == JsonValueKind.Array ? [cell[0].GetInt32(), cell[1].GetInt32()] : null);
                     break;
-                case "collapse":
-                    app.Layout.SetCollapsed(Space, msg.GetProperty("containerId").GetString()!, msg.GetProperty("collapsed").GetBoolean());
-                    break;
                 case "icons":
                     app.Layout.SetIconOptions(Space, msg);
                     break;
@@ -356,6 +388,9 @@ internal sealed class DesktopWindow : Form
                 case "containerStyle":
                     app.Layout.SetContainerStyle(Space, msg);
                     break;
+                case "containerDock":
+                    app.Layout.SetContainerDock(Space, msg);
+                    break;
                 case "widgetOptions":
                     app.Layout.SetWidgetOptions(Space, msg, this);
                     break;
@@ -371,6 +406,9 @@ internal sealed class DesktopWindow : Form
                 case "mediaControl":
                     app.Widgets.Control(msg.GetProperty("action").GetString() ?? "");
                     break;
+                case "mediaVolume":
+                    if (msg.TryGetProperty("value", out var vol) && vol.ValueKind == JsonValueKind.Number) app.Widgets.SetVolume(vol.GetDouble());
+                    break;
                 case "containerName":
                 {
                     string name = msg.GetProperty("name").GetString()?.Trim() ?? "";
@@ -379,6 +417,9 @@ internal sealed class DesktopWindow : Form
                 }
                 case "devOverview" when Environment.GetEnvironmentVariable("PROSTIR_DEVTOOLS") == "1":
                     app.ShowOverview();
+                    break;
+                case "pageError":
+                    Log.Info($"Page error ({(msg.TryGetProperty("page", out var pg) ? pg.GetString() : "?")}): {(msg.TryGetProperty("text", out var tx) ? tx.GetString() : "")}");
                     break;
                 case "regions":
                     regions = DropRegions.Parse(msg);
@@ -846,18 +887,27 @@ internal sealed class DesktopWindow : Form
         base.OnFormClosing(e);
     }
 
+    private static void Quietly(Action release)
+    {
+        try { release(); }
+        catch (Exception ex) { Log.Info($"Releasing a lost desktop: {ex.GetType().Name}: {ex.Message}"); }
+    }
+
     protected override void Dispose(bool disposing)
     {
         if (disposing)
         {
-            app.Widgets.Forget(this);
-            watcher?.Dispose();
-            dragOutTimer.Dispose();
-            dropTarget.Dispose();
-            catcherTimer.Dispose();
-            dropCatcher.Dispose();
-            web.Dispose();
+            // A desktop whose window died with Explorer is disposed half-broken: one part that fails
+            // to let go (the browser view throws) must not stop the rest, nor the new desktop after it.
+            Quietly(() => app.Widgets.Forget(this));
+            Quietly(() => watcher?.Dispose());
+            Quietly(dragOutTimer.Dispose);
+            Quietly(dropTarget.Dispose);
+            Quietly(catcherTimer.Dispose);
+            Quietly(dropCatcher.Dispose);
+            Quietly(web.Dispose);
         }
-        base.Dispose(disposing);
+        try { base.Dispose(disposing); }
+        catch (Exception ex) { Log.Error("Dispose desktop", ex); }
     }
 }

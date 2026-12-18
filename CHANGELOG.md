@@ -1,5 +1,33 @@
 # Changelog
 
+## 1.1.0 (2026-12-18)
+
+Edge tabs: zones and the system monitor fold into tabs on the screen edges and slide out like drawers.
+
+### Added
+- Edge tabs. A zone dragged to a screen edge folds into a tab there, like the tab of a folder divider; clicking the tab slides the zone out like a drawer, flush against the screen edge, with the tab riding on its outer side, no step (smooth inward curves where the tab meets the zone); it stays out until its tab is clicked again (or Esc). Files dropped on a tab go into its zone, and holding dragged files (from the desktop or from Explorer) over a tab opens it. Tabs placed next to each other on one edge join into one block. A tab can be dragged along its edge, to another edge, or away from the edges to become an ordinary zone again; the zone menu has "Tab on a screen edge" too. An open tab's zone can be resized from the sides that face away from its edge. Each tab has its own name, size (70-200 %) and tint, or the zone's colour, in the Look panel; tabs show only their name. While an open zone is resized or dragged, its tab stays on its outer side; dragging an open zone by its header slides it along its edge with its tab, and pulling it well away from the edge makes it an ordinary zone again.
+- The system monitor can live on a screen edge too: its tab shows short readings (CPU %, RAM in GB, GPU %, battery %) kept current, upright and stacked on a side edge, and clicking it slides the full monitor out.
+- A tab has the look of its zone or monitor (colour, see-through, blur). With the background turned off, the tab is only a light shade running in from its outer side.
+- Several tabs can be open at once; clicking a tab opens or closes it, Esc closes them all.
+- An open tab sits level with the nearer end of its zone (top or bottom, left or right), so it never hangs a step away from it. Tabs always keep the order they were set in on the edge; a closed tab the open zone covers stands just behind it, the others stay on the screen edge. Tabs behind keep their own zone's look instead of a darker shade. Tabs joined into a block all stand as thick as the thickest of them.
+- Drawers opened on one edge stand one after another in the order of their tabs, shifting along the edge when together they fit; they never cover each other: when they do not fit, the older ones in the way close.
+- An open drawer shows no header: its name is on its tab. A thin strip along its top moves it.
+- Now playing: an optional volume slider (off by default) that sets the playing program's own volume in the Windows mixer, not the system volume. With it on, the time sits beside the progress line and the slider at the end of the buttons' row.
+
+### Removed
+- Folding a zone up to its header (the arrow in the header, double-clicking the header, "Collapse" in the menu). Zones folded by an older version open again.
+
+### Fixed
+- Hover notes could pop up on another display (the browser's tooltip does not know which screen the desktop page is on). The desktop now shows its own note beside the pointer, on the same screen; for a file it also gives the size and when it changed.
+- Adding a zone could leave the desktop blank: the new zone's name box was taken off the page by the rebuild that followed, closed itself in the middle of it and stopped it. The name box now stays through a rebuild, and a rebuild asked for during another waits for it to finish.
+- A desktop could go blank (only the background left) when one part of it failed to draw. Each zone, bar, icon and widget is now drawn on its own: one that fails is left out and the rest of the desktop is still shown; the still picture shown while switching spaces never stays on screen for more than a moment.
+- Script errors in the desktop pages are now written to prostir.log, so a fault like this can be traced.
+
+## 1.0.2 (2026-12-18)
+
+### Fixed
+- After Explorer was ended and started again (a crash, Task Manager, or an installer that restarts Explorer), the desktops came back empty: their windows died with Explorer, and Prostir+ put the empty shells back instead of building new desktops, then filled its log with errors. Prostir+ now notices that a desktop's window or browser view is gone and builds a new desktop as soon as Explorer is back (within about a second).
+
 ## 1.0.1 (2026-12-18)
 
 ### Fixed

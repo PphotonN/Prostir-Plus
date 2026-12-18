@@ -11,6 +11,7 @@
 // asks for them, at the interval set in the widget.
 
 import { t } from './i18n.js';
+import { MINI_KEYS } from './dock.js';
 
 let ctx = null;                 // { send, applyStyle, placeAt, toast, language }
 const instances = new Map();    // id → instance
@@ -106,13 +107,14 @@ export const WIDGETS = {
   },
   media: {
     min: { w: 240, h: 84 },
-    defaults: { cover: true, source: true, viz: 'bars', glow: true, progress: true },
+    defaults: { cover: true, source: true, viz: 'bars', glow: true, progress: true, volume: false },
     fields: () => [
       { key: 'viz', kind: 'select', label: t('w_viz'), options: VIZ.map((v) => [v, t('w_viz_' + v)]) },
       { key: 'glow', kind: 'toggle', label: t('w_glow') },
       { key: 'cover', kind: 'toggle', label: t('w_cover') },
       { key: 'progress', kind: 'toggle', label: t('w_progress') },
       { key: 'source', kind: 'toggle', label: t('w_source') },
+      { key: 'volume', kind: 'toggle', label: t('w_volume') },
     ],
     create: createMedia,
   },
@@ -150,7 +152,7 @@ export function widgetMin(container) {
     }
     case 'notes': return { w: 140, h: 80 };
     case 'timer': return { w: 170, h: o.mode === 'stopwatch' ? 104 : 132 };
-    case 'media': return { w: o.cover === false ? 190 : 250, h: 92 + (o.progress ? 10 : 0) };
+    case 'media': return { w: (o.cover === false ? 190 : 250) + (o.volume ? 30 : 0), h: 92 + (o.progress ? 10 : 0) };
     default: return WIDGETS[type]?.min ?? { w: 160, h: 100 };
   }
 }
@@ -170,6 +172,18 @@ export function syncWidgets(target, entries) {
   for (const { container, rect } of entries) {
     if (!WIDGETS[container.widget]) continue;
     seen.add(container.id);
+    // One widget that fails to draw is left as it is (and logged); the others still update.
+    try { syncOne(container, rect); } catch (error) {
+      console.error(`Widget ${container.widget} ${container.id} could not be drawn`, error);
+      ctx.reportError?.(`widget ${container.widget} ${container.id}`, error);
+    }
+  }
+  for (const inst of [...instances.values()]) if (!seen.has(inst.id)) { try { destroy(inst); } catch { inst.el.remove(); instances.delete(inst.id); } }
+  afterChange();
+}
+
+function syncOne(container, rect) {
+  {
     let inst = instances.get(container.id);
     if (inst && inst.type !== container.widget) { destroy(inst); inst = null; }
     if (!inst) {
@@ -198,8 +212,6 @@ export function syncWidgets(target, entries) {
       inst.render(options);
     }
   }
-  for (const inst of [...instances.values()]) if (!seen.has(inst.id)) destroy(inst);
-  afterChange();
 }
 
 function syncHandles(el, on) {
@@ -249,6 +261,42 @@ export function widgetOptions(container) {
   return optionsOf(container);
 }
 
+/** The readings a system monitor shows on its tab: those of CPU, RAM, GPU, battery it shows at all. */
+export function miniKeys(container) {
+  const o = optionsOf(container);
+  const keys = MINI_KEYS.filter((k) => o[k]);
+  return keys.length ? keys : ['cpu', 'ram'];
+}
+
+const MINI_LABELS = { cpu: 'CPU', ram: 'RAM', gpu: 'GPU', battery: 'BAT' };
+/** Fills (or refreshes) a monitor's tab with its short readings, from the latest sample. */
+export function fillMini(el, container) {
+  const keys = miniKeys(container);
+  if (el.dataset.keys !== keys.join()) {
+    el.dataset.keys = keys.join();
+    el.replaceChildren(...keys.map((k) => {
+      const seg = h('span', `mini-seg mini-${k}`);
+      seg.append(h('span', 'mini-label', MINI_LABELS[k]), h('span', 'mini-value', '—'));
+      return seg;
+    }));
+  }
+  const s = lastSystem;
+  const gpu = (s?.gpus ?? []).find((g) => g.load != null);
+  const values = {
+    cpu: s?.cpu != null ? [`${Math.round(s.cpu)}%`, s.cpu >= 85] : null,
+    ram: s?.ram?.total ? [`${(s.ram.used / 2 ** 30).toFixed(s.ram.used < 10 * 2 ** 30 ? 1 : 0)}G`, s.ram.used / s.ram.total >= 0.9] : null,
+    gpu: gpu ? [`${Math.round(gpu.load)}%`, gpu.load >= 85] : null,
+    battery: s?.battery ? [`${s.battery.percent}%`, !s.battery.plugged && s.battery.percent <= 15] : null,
+  };
+  for (const seg of el.children) {
+    const key = keys.find((k) => seg.classList.contains(`mini-${k}`));
+    const [text, hot] = values[key] ?? ['—', false];
+    const value = seg.lastElementChild;
+    if (value.textContent !== text) value.textContent = text;
+    seg.classList.toggle('hot', hot);
+  }
+}
+
 // ---- data, visibility, ticking --------------------------------------------------------------
 
 let lastLevel = null, lastLevelAt = 0;
@@ -261,6 +309,11 @@ export function feedWidgets(data) {
   if ('system' in data) lastSystem = data.system;
   if ('media' in data) lastMedia = data.media;
   for (const inst of instances.values()) inst.feed?.(data);
+  if ('system' in data)
+    for (const el of document.querySelectorAll('.dock-tab-mini')) {
+      const inst = instances.get(el.dataset.id);
+      if (inst) fillMini(el, inst.container);
+    }
 }
 
 export function setWidgetsHidden(hidden) {
@@ -310,6 +363,8 @@ function subscribe() {
         const interval = Number(inst.options?.interval) || 2000;
         system = system ? Math.min(system, interval) : interval;
         for (const m of inst.metrics?.() ?? []) metrics.add(m);
+        // A monitor on a screen edge shows its readings on its tab, closed or not.
+        if (inst.container?.dock) for (const m of miniKeys(inst.container)) metrics.add(m);
       }
       if (inst.type === 'media') { media = true; if (inst.options?.viz && inst.options.viz !== 'off') level = true; }
     }
@@ -341,6 +396,7 @@ function button(className, label, glyph, onClick) {
 }
 
 const SVG = {
+  speaker: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path class="waves" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
   play: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.2v9.6L12.6 8z" fill="currentColor"/></svg>',
   pause: '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="3" width="2.8" height="10" rx="1" fill="currentColor"/><rect x="9.2" y="3" width="2.8" height="10" rx="1" fill="currentColor"/></svg>',
   next: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5v9L10 8z" fill="currentColor"/><rect x="10.6" y="3.5" width="1.9" height="9" rx=".9" fill="currentColor"/></svg>',
@@ -822,7 +878,36 @@ function createMedia(inst) {
   const play = button('primary', t('w_playPause'), SVG.play, () => ctx.send('mediaControl', { action: 'playPause' }));
   const next = button('', t('w_next'), SVG.next, () => ctx.send('mediaControl', { action: 'next' }));
   controls.append(prev, play, next, times);
-  info.append(title, artist, sourceRow, bar, controls);
+  // Optional: the playing program's own volume (its slider in the Windows mixer), top right.
+  const volumeRow = h('div', 'media-volume');
+  const speaker = h('span', 'media-speaker');
+  speaker.innerHTML = SVG.speaker;
+  const volume = h('input', 'media-volume-range');
+  Object.assign(volume, { type: 'range', min: 0, max: 100, step: 1 });
+  volume.setAttribute('aria-label', t('w_volume'));
+  let volumeSent = 0, volumeHeld = -Infinity, volumeTimer = 0;
+  const sendVolume = () => { volumeSent = performance.now(); ctx.send('mediaVolume', { value: volume.value / 100 }); };
+  volume.addEventListener('input', () => {
+    volumeHeld = performance.now();
+    if (lastMedia) lastMedia.volume = volume.value / 100; // until the host reports the new level
+    paintVolume();
+    // At most ~20 changes a second while dragging, and always the last one.
+    clearTimeout(volumeTimer);
+    if (performance.now() - volumeSent > 50) sendVolume();
+    else volumeTimer = setTimeout(sendVolume, 50);
+  });
+  const paintVolume = () => {
+    volume.style.setProperty('--fill', `${volume.value}%`);
+    volume.title = `${t('w_volume')}: ${volume.value}%`;
+    speaker.classList.toggle('muted', +volume.value === 0);
+  };
+  volumeRow.append(speaker, volume);
+  // With the slider, the player reads like one: the time beside the progress line, the volume at
+  // the end of the buttons' row; without it, the time stays at the end of the buttons' row.
+  const progressRow = h('div', 'media-progress-row');
+  progressRow.append(bar);
+  controls.append(volumeRow);
+  info.append(title, artist, sourceRow, progressRow, controls);
   const viz = h('canvas', 'media-viz');
   inst.el.prepend(ambient, viz);
   inst.body.append(cover, info);
@@ -873,7 +958,7 @@ function createMedia(inst) {
   };
   const showProgress = () => {
     const visible = !!(options.progress && current?.duration);
-    bar.hidden = times.hidden = !visible;
+    bar.hidden = times.hidden = progressRow.hidden = !visible;
     if (!visible) return;
     const pos = position();
     fill.style.transform = `scaleX(${pos / current.duration})`;
@@ -891,6 +976,15 @@ function createMedia(inst) {
     inst.el.classList.toggle('no-cover', !options.cover);
     cover.hidden = !options.cover;
     sourceRow.hidden = !options.source || !m?.app;
+    // The slider shows the program's level unless it was just moved (the host's answer may lag).
+    volumeRow.hidden = !options.volume || m?.volume == null;
+    inst.el.classList.toggle('with-volume', !volumeRow.hidden);
+    if (!volumeRow.hidden && times.parentNode !== progressRow) progressRow.append(times);
+    if (volumeRow.hidden && times.parentNode !== controls) controls.insertBefore(times, volumeRow);
+    if (!volumeRow.hidden && performance.now() - volumeHeld > 1500) {
+      volume.value = String(Math.round(m.volume * 100));
+      paintVolume();
+    }
     inst.el.style.setProperty('--media-color', m?.color ?? 'var(--accent)');
     if (!m) {
       title.textContent = t('w_nothingPlaying');

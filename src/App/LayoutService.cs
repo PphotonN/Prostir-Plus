@@ -114,13 +114,6 @@ internal sealed class LayoutService(ProstirApp app)
         Commit(space);
     }
 
-    public void SetCollapsed(Space space, string containerId, bool collapsed)
-    {
-        var c = space.Containers.FirstOrDefault(x => x.Id == containerId);
-        if (c == null) return;
-        c.Collapsed = collapsed;
-        Commit(space);
-    }
 
     // ---- zones and bars ------------------------------------------------------------------
 
@@ -233,6 +226,23 @@ internal sealed class LayoutService(ProstirApp app)
         Commit(space);
     }
 
+    public static readonly string[] DockEdges = ["left", "right", "top", "bottom"];
+
+    /// <summary>Makes a zone a tab on a screen edge (dock = edge), or an ordinary zone again (dock = null).</summary>
+    public void SetContainerDock(Space space, JsonElement msg)
+    {
+        var c = space.Containers.FirstOrDefault(x => x.Id == msg.GetProperty("id").GetString());
+        if (c == null || !(c.Kind == "zone" || c is { Kind: "widget", Widget: "system" })) return; // zones, and the system monitor
+        string? dock = msg.TryGetProperty("dock", out var d) && d.ValueKind == JsonValueKind.String ? d.GetString() : null;
+        if (dock != null && !DockEdges.Contains(dock)) return;
+        c.Dock = dock;
+        if (dock != null)
+        {
+            c.DockAt = msg.TryGetProperty("at", out var at) && at.ValueKind == JsonValueKind.Number ? Math.Clamp(at.GetDouble(), 0, 1) : c.DockAt ?? 0.4;
+        }
+        Commit(space);
+    }
+
     /// <summary>Look of a zone or bar; only the given properties change.</summary>
     public void SetContainerStyle(Space space, JsonElement msg)
     {
@@ -244,6 +254,13 @@ internal sealed class LayoutService(ProstirApp app)
         if (msg.TryGetProperty("opacity", out var o)) s.Opacity = Math.Clamp(o.GetDouble(), 0, 1);
         if (msg.TryGetProperty("blur", out var b)) s.Blur = Math.Clamp(b.GetDouble(), 0, 60);
         if (msg.TryGetProperty("border", out var border)) s.Border = border.GetBoolean();
+        if (msg.TryGetProperty("tabColor", out var tab))
+            s.TabColor = tab.ValueKind == JsonValueKind.String && IsColor(tab.GetString()) ? tab.GetString() : null;
+        if (msg.TryGetProperty("tabScale", out var ts) && ts.ValueKind == JsonValueKind.Number)
+        {
+            var scale = Math.Clamp(ts.GetDouble(), 0.7, 2);
+            s.TabScale = Math.Abs(scale - 1) < 0.001 ? null : scale;
+        }
         if (msg.TryGetProperty("showHeader", out var sh)) c.ShowHeader = sh.GetBoolean();
         if (msg.TryGetProperty("showTitle", out var st)) c.ShowTitle = st.GetBoolean();
         Commit(space);

@@ -328,7 +328,38 @@ internal sealed class ProstirApp : ApplicationContext
 
     public void WebViewStarted(DesktopWindow window) => webFailures.Remove(window.Display.Id);
 
-    private bool Broken(DesktopWindow w) => w.IsDisposed || !w.IsHandleCreated || !Win32.IsWindow(w.Handle);
+    private bool Broken(DesktopWindow w) => w.IsDisposed || w.Lost || !w.IsHandleCreated || !Win32.IsWindow(w.Handle);
+
+    public bool Exiting => exiting;
+
+    /// <summary>A desktop lost its window or browser view (see DesktopWindow.Lost): rebuild soon, once Explorer is back.</summary>
+    public void DesktopLost(DesktopWindow window)
+    {
+        if (lostNoted) return;
+        lostNoted = true;
+        Log.Info($"Desktop on display {window.Display.Number} lost its window (Explorer ended?) — rebuilding");
+        recover.Stop();
+        recover.Start();
+    }
+
+    private bool lostNoted;
+    private System.Windows.Forms.Timer? recoverTimer;
+    private System.Windows.Forms.Timer recover => recoverTimer ??= MakeRecoverTimer();
+
+    private System.Windows.Forms.Timer MakeRecoverTimer()
+    {
+        var t = new System.Windows.Forms.Timer { Interval = 500 };
+        t.Tick += (_, _) =>
+        {
+            // Explorer needs a moment to come back; until its desktop window exists there is nothing to attach to.
+            if (!Options.Windowed && DesktopHost.FindShellHost() == IntPtr.Zero) return;
+            t.Stop();
+            lostNoted = false;
+            Reconcile();
+            WatchHost();
+        };
+        return t;
+    }
 
     private void EnsureAttached(DesktopWindow window)
     {
@@ -346,7 +377,9 @@ internal sealed class ProstirApp : ApplicationContext
         var displays = DisplayInfo.Enumerate();
         bool topologyChanged = DisplayInfo.Signature(displays) != displaySignature;
         IntPtr host = Options.Windowed ? IntPtr.Zero : DesktopHost.FindShellHost();
-        bool detached = !Options.Windowed && host != IntPtr.Zero && windows.Values.Any(w => Broken(w) || !DesktopHost.IsAttached(w, host));
+        // Broken first: IsAttached reads Handle, which would quietly rebuild a destroyed window.
+        bool detached = windows.Values.Any(Broken)
+            || (!Options.Windowed && host != IntPtr.Zero && windows.Values.Any(w => !DesktopHost.IsAttached(w, host)));
         if (detached)
         {
             Log.Info("Desktop host changed (Explorer restart?) — reattaching");
@@ -432,7 +465,7 @@ internal sealed class ProstirApp : ApplicationContext
 
     private static bool Covers(IntPtr front, DesktopWindow w)
     {
-        if (front == IntPtr.Zero || front == w.Handle || !Win32.IsWindowVisible(front)) return false;
+        if (w.Lost || !w.IsHandleCreated || front == IntPtr.Zero || front == w.Handle || !Win32.IsWindowVisible(front)) return false;
         var cls = Win32.ClassName(front);
         if (cls is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd") return false;
         if (!Win32.GetWindowRect(front, out var r)) return false;
