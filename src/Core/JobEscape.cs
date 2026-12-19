@@ -36,6 +36,17 @@ internal static class JobEscape
         string exe = Environment.ProcessPath ?? "";
         string arguments = string.Join(" ", args.Append(RelaunchedFlag).Select(Quote));
         string? viaShell = TryThroughExplorer(exe, arguments);
+        // Started by the sign-in task (see Autostart), so in Task Scheduler's job, possibly before
+        // Explorer's desktop is up: wait for it (up to half a minute) rather than staying in the job.
+        if (viaShell != null && args.Contains("--autostart", StringComparer.OrdinalIgnoreCase))
+        {
+            var waited = System.Diagnostics.Stopwatch.StartNew();
+            while (viaShell != null && waited.Elapsed < TimeSpan.FromSeconds(30))
+            {
+                Thread.Sleep(250);
+                viaShell = TryThroughExplorer(exe, arguments);
+            }
+        }
         if (viaShell == null) return true;
         string? viaBreakaway = TryBreakaway(exe, arguments);
         if (viaBreakaway == null) return true;

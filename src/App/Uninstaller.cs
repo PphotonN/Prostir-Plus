@@ -48,6 +48,7 @@ internal static class Uninstaller
             using var run = Registry.CurrentUser.OpenSubKey(RunKey, writable: true);
             if (run?.GetValue(RunValue) != null) run.DeleteValue(RunValue);
         });
+        Try(() => Autostart.Set(options, false)); // the sign-in task too
         Try(() => File.Delete(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Prostir+.lnk")));
         Try(() => File.Delete(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Prostir+.lnk")));
         if (installed) Try(() => Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, throwOnMissingSubKey: false));

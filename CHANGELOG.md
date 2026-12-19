@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.1 (2026-12-19)
+
+### Changed
+- Start with Windows is faster: Prostir+ now starts from a sign-in task in Task Scheduler (made for your account, no administrator rights), at normal priority and with no delay, instead of the Run key, which Windows processes late (some 20-30 s after sign-in on a busy PC). An existing start-with-Windows entry moves to the task by itself; the installer and the uninstaller know about it.
+
+### Fixed
+- After a PC shutdown the desktop could stay empty at the next sign-in: Windows ended Prostir+ before its clean-up finished, and the next start stopped to ask about safe mode in a box that could sit unseen behind everything. Prostir+ no longer asks anything at start; at sign-out or shutdown it saves and marks a clean exit first. Safe mode now starts by itself only when the previous run ended within two minutes of its own start.
+
 ## 1.1.0 (2026-12-18)
 
 Edge tabs: zones and the system monitor fold into tabs on the screen edges and slide out like drawers.

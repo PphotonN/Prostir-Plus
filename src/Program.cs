@@ -76,7 +76,9 @@ internal static class Program
         using var mutex = new Mutex(true, $"Prostir.{key}", out bool first);
         if (!first)
         {
-            SingleInstance.Signal(key);
+            // A second start from the user opens the running copy's settings; one from the sign-in
+            // task (Prostir+ already running, e.g. started another way) just ends quietly.
+            if (!args.Contains(App.Autostart.Flag, StringComparer.OrdinalIgnoreCase)) SingleInstance.Signal(key);
             return;
         }
 
@@ -94,19 +96,21 @@ internal static class Program
         // no line means it was killed from outside (Task Manager, another program) or died natively.
         AppDomain.CurrentDomain.ProcessExit += (_, _) => Log.Info("Process exit");
 
-        // A marker that only a clean exit removes: if it is still there, the last run crashed (or the
-        // PC lost power), and this start offers safe mode — plain colour backgrounds, nothing heavy.
+        // A marker that only a clean exit removes: if it is still there, the last run did not close
+        // properly (a crash, a power cut, or Windows ending it at shutdown). Prostir+ is the desktop, so
+        // it never stops at start to ask: a question box at sign-in can sit unseen behind everything
+        // and leave the screen empty. Only a run that died within two minutes of its own start (likely
+        // a crash at start, which would repeat) makes this start go to safe mode; the tray says so.
         string marker = Path.Combine(options.DataRoot, "running.marker");
         if (File.Exists(marker) && !options.Safe && !options.Windowed)
         {
             string last = "";
             try { last = File.ReadAllText(marker).Trim(); } catch { }
-            Log.Info($"Previous run (pid {last}) did not exit cleanly");
-            var answer = MessageBox.Show(
-                "Минулого разу Prostir+ завершився неочікувано.\n\nЗапустити в безпечному режимі? Фони-зображення й відео буде вимкнено, файли й налаштування не зміняться.\n\n" +
-                "Prostir+ did not close properly last time. Start in safe mode?",
-                "Prostir+", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button1);
-            if (answer == DialogResult.Yes) options = options with { Safe = true };
+            var started = File.GetLastWriteTimeUtc(marker);
+            bool quickCrash = DateTime.UtcNow - started < TimeSpan.FromMinutes(2);
+            Log.Info($"Previous run (pid {last}, started {started.ToLocalTime():yyyy-MM-dd HH:mm:ss}) did not exit cleanly" +
+                (quickCrash ? "; it ended soon after its start, so this run is in safe mode" : ""));
+            if (quickCrash) options = options with { Safe = true };
         }
         try { File.WriteAllText(marker, Environment.ProcessId.ToString()); } catch { }
 

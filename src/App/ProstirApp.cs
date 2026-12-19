@@ -119,8 +119,9 @@ internal sealed class ProstirApp : ApplicationContext
         }
         // Settings that say "start with Windows" but no entry for it: settings carried over from the
         // old name, or the entry was removed by a cleaner. Registers this copy.
-        if (Store.Data.Settings.StartWithWindows && !Options.Windowed && !Autostart.Registered())
-            Autostart.Set(Options, true);
+        // (Off the UI thread: asking Task Scheduler takes a moment, and the desktop comes first.)
+        if (Store.Data.Settings.StartWithWindows && !Options.Windowed)
+            _ = Task.Run(() => { try { if (!Autostart.UsesTask(Options)) Autostart.Set(Options, true); } catch (Exception ex) { Log.Error("Autostart", ex); } });
         Reconcile();
         WatchHost();
         PrepareOverview(3000);
@@ -951,6 +952,19 @@ internal sealed class ProstirApp : ApplicationContext
 
     public void BeginExit() => ui.Post(_ => Exit(), null);
 
+    /// <summary>
+    /// Windows is signing out or shutting down and may end the process within seconds. What matters
+    /// is done first: the state is saved and the crash marker removed, so the next start is a normal
+    /// one even if Windows cuts the rest of the clean-up short.
+    /// </summary>
+    public void EndSession()
+    {
+        Log.Info("Windows is ending the session");
+        try { Store.SaveNow(); } catch (Exception ex) { Log.Error("Save at session end", ex); }
+        try { File.Delete(Path.Combine(Options.DataRoot, "running.marker")); } catch { }
+        Exit();
+    }
+
     private void SetTrayIcon()
     {
         var old = tray.Icon;
@@ -1022,7 +1036,7 @@ internal sealed class ProstirApp : ApplicationContext
             // Windows asks the app to close: sign-out, shutdown, restart, or "taskkill" without /F.
             // Close cleanly, so the state is saved and the next start does not offer safe mode.
             if (m.Msg == 0x0011 /* WM_QUERYENDSESSION */) { m.Result = 1; return; }
-            if (m.Msg == 0x0016 /* WM_ENDSESSION */ && m.WParam != IntPtr.Zero) { app.Exit(); return; }
+            if (m.Msg == 0x0016 /* WM_ENDSESSION */ && m.WParam != IntPtr.Zero) { app.EndSession(); return; }
             if (m.Msg == 0x0010 /* WM_CLOSE */) { app.BeginExit(); return; }
             base.WndProc(ref m);
         }

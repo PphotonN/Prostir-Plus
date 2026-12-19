@@ -6,7 +6,7 @@
 //   program        %LOCALAPPDATA%\Programs\Prostir (or the folder chosen)
 //   Apps entry     HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\Prostir → "Prostir.exe --uninstall"
 //   Start menu     %APPDATA%\Microsoft\Windows\Start Menu\Programs\Prostir+.lnk
-//   autostart      HKCU\...\Run "Prostir+" (if chosen)
+//   autostart      HKCU\...\Run "Prostir+" (if chosen; Prostir+ moves it to its sign-in task)
 //
 // Command line: /S silent with defaults · /D=<folder> · /NOLAUNCH · /NOAUTOSTART
 //               /STAGEONLY extracts into /D and touches nothing else (for tests)
@@ -106,10 +106,30 @@ namespace ProstirSetup
             }
         }
 
+        /// <summary>Prostir+ 1.1.1+ starts through a sign-in task (made by Prostir+ itself); older ones through the Run key.</summary>
+        public static string TaskName { get { return "Prostir+ (" + Environment.UserName + ")"; } }
+
         public static bool AutostartEnabled()
         {
             using (var run = Registry.CurrentUser.OpenSubKey(RunKey))
-                return run != null && run.GetValue(RunValue) != null;
+                if (run != null && run.GetValue(RunValue) != null) return true;
+            return Schtasks("/Query /TN \"" + TaskName + "\"") == 0;
+        }
+
+        public static int Schtasks(string arguments)
+        {
+            try
+            {
+                var psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "schtasks.exe"), arguments);
+                psi.UseShellExecute = false; psi.CreateNoWindow = true; psi.RedirectStandardOutput = true; psi.RedirectStandardError = true;
+                using (var p = Process.Start(psi))
+                {
+                    p.StandardOutput.ReadToEnd(); p.StandardError.ReadToEnd();
+                    if (!p.WaitForExit(15000)) return -1;
+                    return p.ExitCode;
+                }
+            }
+            catch { return -1; }
         }
 
         public static string ExistingFolder()
@@ -191,8 +211,12 @@ namespace ProstirSetup
             if (o.StartMenu) Shortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Prostir+.lnk"), exe, target);
             using (var run = Registry.CurrentUser.CreateSubKey(RunKey))
             {
-                if (o.Autostart) run.SetValue(RunValue, "\"" + exe + "\"");
+                // With autostart on, the Run key is a first step: Prostir+ moves it to its sign-in task
+                // (faster at sign-in) on its first start. An existing sign-in task is kept as it is.
+                bool task = Schtasks("/Query /TN \"" + TaskName + "\"") == 0;
+                if (o.Autostart && !task) run.SetValue(RunValue, "\"" + exe + "\"");
                 else if (run.GetValue(RunValue) != null) run.DeleteValue(RunValue);
+                if (!o.Autostart && task) Schtasks("/Delete /TN \"" + TaskName + "\" /F");
             }
 
             report(1, L.T("Готово", "Done"));
