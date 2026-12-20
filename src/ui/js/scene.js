@@ -20,7 +20,26 @@ in vec2 p; void main(){ gl_Position = vec4(p, 0.0, 1.0); }`;
 const GLSL_TYPE = { float: 'float', int: 'int', bool: 'bool', color: 'vec3', choice: 'int' };
 
 /** Lines before the scene's own code; the number is used to point compile errors at its lines. */
-function prelude(code, params) {
+// Scenes with "audio": true in scene.json get the music's spectrum: iAudio is a 64 x 1024 texture,
+// one row per moment (1024 rows, ~51 s, of 64 bands, low to high, 0..1 in .r), newest row at iAudioHead; a row is
+// added AUDIO_ROWS times a second of scene time, so the history scrolls smoothly with iAudioHead.
+const AUDIO_BANDS = 64, AUDIO_HISTORY = 1024, AUDIO_ROWS = 20;
+const AUDIO_GLSL = `uniform sampler2D iAudio; uniform float iAudioHead; uniform float iAudioLevel;
+const float AUDIO_RATE = ${AUDIO_ROWS}.0; // rows a second of scene time
+const float AUDIO_KEEP = ${AUDIO_HISTORY - 2}.0; // the oldest age that still holds sound
+// Band b (0..1, low to high) of the row 'age' rows before the newest (fractional ages blend rows).
+float audioAt(float band, float age){
+  // Measured from iAudioHead itself, so a fixed moment stays at a fixed place as rows arrive;
+  // never past the newest row, which is the only live one.
+  float row = min(iAudioHead - clamp(age, 0.0, AUDIO_KEEP), floor(iAudioHead));
+  // One read: the texture blends neighbouring bands and rows itself and wraps the history around.
+  float y = (mod(row, ${AUDIO_HISTORY}.0) + 0.5) / ${AUDIO_HISTORY}.0;
+  float x = (clamp(band, 0.0, 1.0) * ${AUDIO_BANDS - 1}.0 + 0.5) / ${AUDIO_BANDS}.0;
+  return texture(iAudio, vec2(x, y)).r;
+}
+`;
+
+function prelude(code, params, audio = false) {
   const channels = /\b(texture|iChannel\d)\b/.test(code) && !/uniform\s+sampler2D\s+iChannel/.test(code)
     ? 'uniform sampler2D iChannel0; uniform sampler2D iChannel1; uniform sampler2D iChannel2; uniform sampler2D iChannel3;\n' : '';
   const declared = (id) => new RegExp(`uniform\\s+\\w+\\s+${id}\\b`).test(code);
@@ -31,12 +50,12 @@ precision highp int;
 uniform vec3 iResolution; uniform float iTime; uniform float iTimeDelta; uniform int iFrame; uniform vec4 iMouse;
 out vec4 prostirColor;
 ${settings}
-${channels}${COMMON}
+${channels}${audio ? AUDIO_GLSL : ''}${COMMON}
 `;
 }
 
-function fragmentSource(code, params) {
-  return `${prelude(code, params)}${code}
+function fragmentSource(code, params, audio) {
+  return `${prelude(code, params, audio)}${code}
 void main(){ vec4 c = vec4(0.0, 0.0, 0.0, 1.0); mainImage(c, gl_FragCoord.xy); prostirColor = vec4(c.rgb, 1.0); }`;
 }
 
@@ -76,6 +95,11 @@ export function settingValue(param, values = {}) {
 // Power saver (see ProstirApp.SaverActive): scenes draw at 30 frames a second and ~60% resolution.
 let saverOn = false;
 const running = new Set();
+/** The music's spectrum from the host (64 values, 0..255): every scene that listens takes it. */
+export function feedSpectrum(bands) {
+  for (const scene of running) scene.spectrum?.(bands);
+}
+
 export function setSceneSaver(onOff) {
   if (saverOn === onOff) return;
   saverOn = onOff;
@@ -101,7 +125,7 @@ export function startScene(container, options) {
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
 
   function compile(code) {
-    const offset = prelude(code, opts.params).split('\n').length - 1;
+    const offset = prelude(code, opts.params, !!opts.audio).split('\n').length - 1;
     // "ERROR: 0:57: ..." → the line in the scene's own file.
     const ownLines = (log) => log.replace(/(ERROR|WARNING): 0:(\d+):/g, (_, kind, n) => `${kind}: line ${Math.max(1, Number(n) - offset)}:`);
     const make = (type, src) => {
@@ -113,7 +137,7 @@ export function startScene(container, options) {
     };
     const p = gl.createProgram();
     gl.attachShader(p, make(gl.VERTEX_SHADER, VERTEX));
-    gl.attachShader(p, make(gl.FRAGMENT_SHADER, fragmentSource(code, opts.params)));
+    gl.attachShader(p, make(gl.FRAGMENT_SHADER, fragmentSource(code, opts.params, !!opts.audio)));
     gl.bindAttribLocation(p, 0, 'p');
     gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) || 'link error');
@@ -121,6 +145,31 @@ export function startScene(container, options) {
     program = p;
     uniforms = Object.fromEntries(['iResolution', 'iTime', 'iTimeDelta', 'iFrame', 'iMouse'].map((n) => [n, gl.getUniformLocation(p, n)]));
     settingSlots = Object.fromEntries(opts.params.map((q) => [q.id, gl.getUniformLocation(p, q.id)]));
+    for (const n of ['iAudio', 'iAudioHead', 'iAudioLevel']) uniforms[n] = gl.getUniformLocation(p, n);
+  }
+
+  // ---- sound (scenes with "audio": true) ----
+  // target: the last levels from the host (~30 a second); shown: eased towards them every frame,
+  // so lines glide instead of stepping at the host's pace (that stepping reads as flicker).
+  const audio = { tex: null, head: 0, row: -1, target: new Float32Array(AUDIO_BANDS), shown: new Float32Array(AUDIO_BANDS), latest: new Uint8Array(AUDIO_BANDS), level: 0, levelTarget: 0, asking: null };
+  function audioTexture() {
+    if (audio.tex) return audio.tex;
+    audio.tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, audio.tex);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, AUDIO_BANDS, AUDIO_HISTORY, 0, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array(AUDIO_BANDS * AUDIO_HISTORY));
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    return audio.tex;
+  }
+  /** Asks the host for the spectrum only while the scene listens and moves. */
+  function askForSound() {
+    const want = !!opts.audio && !stopped && target > 0;
+    if (want === audio.asking) return;
+    audio.asking = want;
+    opts.onAudio?.(want);
   }
 
   function setSettings() {
@@ -139,7 +188,10 @@ export function startScene(container, options) {
   function resize() {
     // Scenes are soft, procedural pictures: drawn in CSS pixels (not the screen's 1.5x physical
     // ones) and scaled up they look the same, at less than half the GPU work on a high-DPI laptop.
-    const scale = Math.min(1, Math.max(0.35, opts.scale)) * Math.min(devicePixelRatio || 1, 1) * (saverOn ? 0.6 : 1);
+    // A scene that moves with the sound is fine lines in steady motion: drawn smaller and scaled
+    // up they jump between pixels and shimmer, so it is drawn at full size (still CSS pixels).
+    const quality = opts.audio ? 1 : Math.min(1, Math.max(0.35, opts.scale));
+    const scale = quality * Math.min(devicePixelRatio || 1, 1) * (saverOn ? (opts.audio ? 0.8 : 0.6) : 1);
     const w = Math.max(1, Math.round(container.clientWidth * scale)), h = Math.max(1, Math.round(container.clientHeight * scale));
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
   }
@@ -183,6 +235,30 @@ export function startScene(container, options) {
     const click = mouse.down && opts.interactive ? 1 : -1;
     gl.uniform4f(uniforms.iMouse, mouse.sx * canvas.width, mouse.sy * canvas.height, click * mouse.cx * canvas.width, click * mouse.cy * canvas.height);
     setSettings();
+    if (opts.audio) {
+      // New rows enter at the back at a steady pace and travel forward as iAudioHead grows.
+      audio.head += dt * timeScale * opts.speed * AUDIO_ROWS;
+      const ease = 1 - Math.exp(-dt * 16); // ~60 ms
+      for (let i = 0; i < AUDIO_BANDS; i++) {
+        audio.shown[i] += (audio.target[i] - audio.shown[i]) * ease;
+        audio.latest[i] = Math.round(audio.shown[i]);
+      }
+      audio.level += (audio.levelTarget - audio.level) * (1 - Math.exp(-dt * 6));
+      const tex = audioTexture();
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      // The newest row is rewritten every frame with the latest sound, so age 0 is live; rows
+      // passed since the last frame keep what they last held.
+      const whole = Math.floor(audio.head);
+      const rows = Math.min(AUDIO_HISTORY, audio.row < 0 ? 1 : Math.max(1, whole - audio.row + 1));
+      for (let i = rows - 1; i >= 0; i--) {
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, (((whole - i) % AUDIO_HISTORY) + AUDIO_HISTORY) % AUDIO_HISTORY, AUDIO_BANDS, 1, gl.RED, gl.UNSIGNED_BYTE, audio.latest);
+      }
+      audio.row = whole;
+      gl.uniform1i(uniforms.iAudio, 0);
+      gl.uniform1f(uniforms.iAudioHead, audio.head);
+      gl.uniform1f(uniforms.iAudioLevel, audio.level);
+    }
     gl.bindBuffer(gl.ARRAY_BUFFER, quad);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
@@ -193,12 +269,23 @@ export function startScene(container, options) {
       // refresh of a 144-165 Hz screen: 60 a second while the mouse moves over the desktop (the
       // scene follows it), 30 when it rests (a slow background looks the same), 24 in power saver.
       const lively = opts.interactive && now - mouse.movedAt < 1500;
-      const gap = saverOn ? 41 : lively ? 16.6 : 33;
+      // Scenes that move with the sound keep 60 a second: lines in steady motion strobe at 30.
+      // A scene that moves with the sound runs at 60 while something plays; in silence 30 is plenty.
+      const gap = saverOn ? (opts.audio ? 33 : 41) : lively || (opts.audio && audio.level > 0.002) ? 16.6 : 33;
       raf = setTimeout(() => { raf = requestAnimationFrame(draw); }, Math.max(0, gap - 7));
     } else last = 0; // resting: the last picture stays
   }
   raf = requestAnimationFrame(draw);
-  const handle = { kick() { if (!raf && !stopped) { last = 0; raf = requestAnimationFrame(draw); } } };
+  const handle = {
+    kick() { if (!raf && !stopped) { last = 0; raf = requestAnimationFrame(draw); } },
+    spectrum(bands) {
+      if (!opts.audio || !Array.isArray(bands)) return;
+      let sum = 0;
+      for (let i = 0; i < AUDIO_BANDS; i++) { const v = Math.max(0, Math.min(255, bands[i] | 0)); audio.target[i] = v; sum += v; }
+      audio.levelTarget = sum / (AUDIO_BANDS * 255);
+    },
+  };
+  askForSound();
   running.add(handle);
 
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); cancelAnimationFrame(raf); raf = 0; });
@@ -223,17 +310,21 @@ export function startScene(container, options) {
     update(next) {
       const rebuild = (next.code !== undefined && next.code !== opts.code)
         || (next.params !== undefined && JSON.stringify(next.params.map((p) => [p.id, p.type])) !== JSON.stringify(opts.params.map((p) => [p.id, p.type])));
+      if (next.audio !== undefined && !!next.audio !== !!opts.audio) next = { ...next, rebuildAudio: true };
       opts = { ...opts, ...next };
-      if (rebuild) { try { compile(opts.code); time = 0; } catch (e) { console.warn('Scene not shown:', e.message); opts.onError?.(e.message); } }
+      askForSound();
+      if (rebuild || opts.rebuildAudio) { opts.rebuildAudio = false; try { compile(opts.code); time = 0; } catch (e) { console.warn('Scene not shown:', e.message); opts.onError?.(e.message); } }
       if (!raf && !stopped) raf = requestAnimationFrame(draw); // draw once with the new settings
     },
     setPaused(paused, smooth) {
       target = paused ? 0 : 1;
+      askForSound();
       if (!smooth || matchMedia('(prefers-reduced-motion: reduce)').matches) timeScale = target;
       if (!raf && !stopped) { last = 0; raf = requestAnimationFrame(draw); }
     },
     stop() {
       stopped = true;
+      askForSound();
       running.delete(handle);
       cancelAnimationFrame(raf);
       clearTimeout(raf);

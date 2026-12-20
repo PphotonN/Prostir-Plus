@@ -25,7 +25,7 @@ const STRINGS = {
     slideshowOf: (n) => `Слайдшоу`, picturesHint: 'Одне зображення — фон; кілька — слайдшоу',
     scenes: 'Сцени', scenesDesc: 'Живі 3D-сцени. Додайте свою: пакет сцени (.zip або папка з scene.json) чи файл шейдера .glsl',
     addScene: 'Додати сцену…', sceneFolder: 'Папка сцен', removeScene: 'Прибрати сцену', sceneBroken: 'Сцена з помилкою',
-    sceneSettings: 'Налаштування сцени', sceneSettingsDesc: (name) => `Параметри сцени «${name}» у цьому просторі`, resetScene: 'Скинути', sceneBy: (a) => `Автор: ${a}`,
+    sceneSettings: 'Налаштування сцени', sceneSettingsDesc: (name) => `Параметри сцени «${name}» у цьому просторі`, resetScene: 'Скинути', sceneBy: (a) => `Автор: ${a}`, sceneHeavy: 'Важка для відеокарти', sceneHeavyDesc: 'Ця сцена помітно навантажує відеокарту. Нижча якість або вимкнення на батареї її полегшують',
     interactive: 'Реагувати на мишу', interactiveDesc: 'Сцена плавно стежить за курсором',
     quality: 'Якість', qualityDesc: 'Нижча якість — менше навантаження на відеокарту', qLow: 'Економна', qMedium: 'Збалансована', qHigh: 'Висока',
     image: 'Зображення', slideshow: 'Слайдшоу', video: 'Відео',
@@ -88,7 +88,7 @@ const STRINGS = {
     slideshowOf: (n) => `Slideshow`, picturesHint: 'One picture — a background; several — a slideshow',
     scenes: 'Scenes', scenesDesc: 'Live 3D scenes. Add your own: a scene package (.zip or a folder with scene.json) or a .glsl shader file',
     addScene: 'Add a scene…', sceneFolder: 'Scenes folder', removeScene: 'Remove the scene', sceneBroken: 'The scene has an error',
-    sceneSettings: 'Scene settings', sceneSettingsDesc: (name) => `Settings of “${name}” in this space`, resetScene: 'Reset', sceneBy: (a) => `By ${a}`,
+    sceneSettings: 'Scene settings', sceneSettingsDesc: (name) => `Settings of “${name}” in this space`, resetScene: 'Reset', sceneBy: (a) => `By ${a}`, sceneHeavy: 'Heavy on the graphics card', sceneHeavyDesc: 'This scene asks a lot of the graphics card. Lower quality, or pausing on battery, makes it lighter',
     interactive: 'Follow the mouse', interactiveDesc: 'The scene gently follows the pointer',
     quality: 'Quality', qualityDesc: 'Lower quality — less load on the graphics card', qLow: 'Light', qMedium: 'Balanced', qHigh: 'High',
     color: 'Colour', customColor: 'Custom colour', gradientKind: 'Gradient type', linear: 'Linear', radial: 'Radial',
@@ -397,7 +397,7 @@ function backgroundTab(space) {
     const settings = sceneSettings(space);
     if (settings) cards.push(...settings);
     cards.push(
-      card({ icon: 0xE8B0, title: L.interactive, desc: L.interactiveDesc, control: toggle(bg.interactive !== false, (v) => set({ interactive: v }, 0), L.interactive) }),
+      card({ icon: 0xE8B0, title: L.interactive, desc: L.interactiveDesc, control: toggle(bg.interactive === true, (v) => set({ interactive: v }, 0), L.interactive) }),
       card({ icon: 0xEC4A, title: L.speed, control: select([[0.25, '0.25×'], [0.5, '0.5×'], [0.75, '0.75×'], [1, '1×'], [1.5, '1.5×'], [2, '2×']], bg.speed ?? 1, (v) => set({ speed: Number(v) }, 0), L.speed) }),
       card({ icon: 0xE7F4, title: L.quality, desc: L.qualityDesc, control: select([[0.5, L.qLow], [0.75, L.qMedium], [1, L.qHigh]], [0.5, 0.75, 1].includes(bg.renderScale) ? bg.renderScale : 0.75, (v) => set({ renderScale: Number(v) }, 0), L.quality) }),
       card({ icon: 0xE706, title: L.brightness, control: slider({ min: 20, max: 160, step: 5, value: Math.round((bg.brightness ?? 1) * 100), format: (v) => `${v}%`, onInput: (v) => set({ brightness: v / 100 }), label: L.brightness }) }),
@@ -493,10 +493,11 @@ function sceneLibrary(space) {
   const chosen = space.background.type === 'scene' ? (SCENE_ALIASES[space.background.scene] ?? String(space.background.scene)) : '';
   const pick = (scene) => { if (scene !== chosen) patchSpace('background', { type: 'scene', scene }, 0); };
   const tiles = (data.scenes ?? []).map((s) => {
-    const title = [localized(s.description), s.author ? L.sceneBy(localized(s.author)) : '', s.error ? `${L.sceneBroken}: ${s.error}` : ''].filter(Boolean).join('\n');
+    const title = [localized(s.description), s.heavy ? L.sceneHeavyDesc : '', s.author ? L.sceneBy(localized(s.author)) : '', s.error ? `${L.sceneBroken}: ${s.error}` : ''].filter(Boolean).join('\n');
     const tile = el('div', { class: `scene-tile-wrap${s.error ? ' broken' : ''}` },
       el('button', { class: 'scene-tile', 'aria-pressed': String(chosen === s.key), title, onclick: () => pick(s.key) },
-        el('span', { class: 'scene-face', style: sceneFace(s) }, s.error ? el('span', { class: 'scene-warn fi', text: String.fromCodePoint(0xE7BA) }) : null),
+        el('span', { class: 'scene-face', style: sceneFace(s) }, s.error ? el('span', { class: 'scene-warn fi', text: String.fromCodePoint(0xE7BA) }) : null,
+          s.heavy && !s.error ? el('span', { class: 'scene-heavy', text: L.sceneHeavy }) : null),
         el('span', { class: 'scene-name', text: sceneLabel(s) })));
     if (!s.builtin) {
       tile.append(el('button', { class: 'scene-remove fi', title: L.removeScene, 'aria-label': `${L.removeScene}: ${sceneLabel(s)}`,

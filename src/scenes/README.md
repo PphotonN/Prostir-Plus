@@ -52,6 +52,8 @@ Scenes\
 | `preview` | optional | a picture for the library tile |
 | `thumb` | optional | CSS background used for the tile when there is no preview |
 | `params` | optional | the settings, see below |
+| `audio` | optional | `true`: the scene moves with the music the PC plays (see *Sound* below) |
+| `heavy` | optional | `true`: the scene asks a lot of the graphics card; its tile says so. Mark a scene heavy when one frame at full size on a 1707 x 1067 screen takes more than ~5 ms of GPU time on integrated graphics |
 
 Comments (`//`) and trailing commas are allowed in scene.json.
 
@@ -100,6 +102,26 @@ Already declared (do not write `#version`, `precision`, `main()` or these unifor
 
 Helpers: `hash(vec2)`, `noise(vec2)` (value noise 0..1), `fbm(vec2)` (5 octaves), and
 `mouseN()` (the pointer as -0.5..0.5, 0 = centre).
+
+### Sound (`"audio": true`)
+
+A scene with `"audio": true` in scene.json moves with the sound the PC is playing. Prostir+ listens
+to the default output device only while such a scene is on screen and moving, turns the last
+~40 ms into 64 band levels (40 Hz to 16 kHz, log-spaced) about 30 times a second, and keeps a
+history of them: one row per moment, 20 rows a second of scene time (`AUDIO_RATE`); the newest
+row (age 0) is live, rewritten every frame. Nothing is recorded or stored.
+
+| name | type | meaning |
+|---|---|---|
+| `audioAt(band, age)` | `float` | the level 0..1 of `band` (0 = lowest, 1 = highest) in the row `age` rows before the newest; fractional ages blend two rows |
+| `iAudioHead` | `float` | the newest row, growing steadily: `fract(iAudioHead)` scrolls a history smoothly |
+| `iAudioLevel` | `float` | the overall loudness now, 0..1 |
+| `AUDIO_RATE` | `const float` | rows a second (20): an age in seconds is `seconds * AUDIO_RATE` rows |
+| `AUDIO_KEEP` | `const float` | the oldest age kept (1022 rows, ~51 s); older ages read as this one |
+| `iAudio` | `sampler2D` | the history itself (64 x 1024, `.r`); `audioAt` reads it for you |
+
+With nothing playing every level is 0, so give the scene some motion of its own as well. The
+built-in *Pulsar* scene (`pulsar/`) is a worked example.
 
 Rules:
 

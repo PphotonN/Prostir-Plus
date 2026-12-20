@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.2.0 (2026-12-20)
+
+### Added
+- Pulsar starts as neon lines with a glow over the horizon, light chromatic aberration, grain and a vignette.
+- Scenes that ask a lot of the graphics card (Aurora, Droplets, Waves) say so on their tiles; scene packages can mark themselves with `"heavy": true`.
+- Pulsar, a live scene that moves with the music: a head line in the distance moves with the sound the PC is playing, live, and lets go copies of its shape that fly towards you unchanged, so the lines in front are its past states. Settings: line and background colours, number of lines, ridge height and width, depth, line thickness, flight speed, head line distance, line type (solid, dashed, dotted, neon) and a far colour; atmosphere (fog, glow over the horizon, stars, lit ground under the lines) and effects (chromatic aberration, scan lines, film grain, vignette), all off by default, how the frequencies lie across a line (low to high, or each line its own way), motion without music, glow.
+- Scenes can move with the sound: `"audio": true` in scene.json gives the shader the music's spectrum (64 bands, a history of it, the loudness). Prostir+ listens to the default output device only while such a scene is on screen and moving; nothing is recorded or stored. The scene guide (`src/scenes/README.md`) describes it.
+
+### Changed
+- Scenes no longer follow the mouse unless that is turned on.
+
 ## 1.1.1 (2026-12-19)
 
 ### Changed

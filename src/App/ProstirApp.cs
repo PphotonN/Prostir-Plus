@@ -42,6 +42,8 @@ internal sealed class ProstirApp : ApplicationContext
     public StateStore Store { get; }
     public SceneLibrary Scenes { get; }
     public WidgetFeeds Widgets { get; }
+    /// <summary>The music's spectrum for scenes that move with the sound.</summary>
+    public SpectrumFeed Spectrum { get; } = new();
     public Updater Updates { get; }
     private readonly System.Windows.Forms.Timer updateTimer = new() { Interval = 120_000 };
     private bool updateCheckManual;
@@ -422,6 +424,7 @@ internal sealed class ProstirApp : ApplicationContext
         Log.Info($"Power saver {(active ? "on" : "off")} ({mode}{(onBattery ? ", on battery" : "")})");
         foreach (var w in windows.Values) if (!w.IsDisposed) w.SetSaver(active);
         Widgets.SetSaver(active);
+        Spectrum.SetSaver(active);
         if (settings is { IsDisposed: false }) settings.SendState();
     }
     private bool windowsSaverKnown;
@@ -935,6 +938,7 @@ internal sealed class ProstirApp : ApplicationContext
         overview?.Dispose();
         Scenes.Dispose();
         Widgets.Dispose();
+        Spectrum.Dispose();
         updateTimer.Dispose();
         Updates.Dispose();
         foreach (var w in windows.Values) w.Dispose();

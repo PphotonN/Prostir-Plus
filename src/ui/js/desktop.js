@@ -6,7 +6,7 @@ import { send, on, receive } from './bridge.js';
 import { t, setLanguage } from './i18n.js';
 import { cellSize, layoutDesktop, resolveDrop, toFraction, nearestCell, nearestFreeCell, cellPoint, containerRect, blockedCells, containerBounds, snapRect } from './layout.js';
 import { applyBackground, setPaused, backgroundReady, keepStill, sceneFrame } from './background.js';
-import { setSceneSaver } from './scene.js';
+import { setSceneSaver, feedSpectrum } from './scene.js';
 import { TAB_THICK, TAB_GAP, TAB_SCALE_MIN, TAB_SCALE_MAX, isEdge, canDock, stackDrawers, miniLength, miniThick, tabLength, tabScale, tabThick, edgeAt, layoutDocks, panelRect, tabShift, dockAtFor } from './dock.js';
 import { initWidgets, syncWidgets, feedWidgets, setWidgetsHidden, setWidgetSaver, widgetMin, widgetFields, widgetOptions, setWidgetOptions, miniKeys, fillMini } from './widgets.js';
 
@@ -40,6 +40,7 @@ initWidgets({
   reportError: (what, error) => reportRenderError(what, error),
 });
 on('widgetData', (message) => feedWidgets(message));
+on('spectrum', (message) => feedSpectrum(message.bands));
 on('widgetsHidden', ({ hidden }) => setWidgetsHidden(hidden));
 
 // Power saver: the same picture, drawn more economically (see ProstirApp.SaverActive).

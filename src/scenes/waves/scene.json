@@ -4,6 +4,7 @@
   "description": { "uk": "Вечірнє море під низьким сонцем", "en": "An evening sea under a low sun" },
   "author": "Prostir+",
   "shader": "scene.glsl",
+  "heavy": true,
   "thumb": "linear-gradient(180deg, #f59e8b 0%, #7c5ca8 45%, #1e2a5a 60%, #0b1430 100%)",
   "params": [
     { "id": "uSkyTop", "type": "color", "label": { "uk": "Небо вгорі", "en": "Sky, top" }, "default": "#29335f" },

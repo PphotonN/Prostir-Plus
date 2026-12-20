@@ -4,6 +4,7 @@
   "description": { "uk": "Полярне сяйво над зоряним небом", "en": "Northern lights over a starry sky" },
   "author": "Prostir+",
   "shader": "scene.glsl",
+  "heavy": true,
   "thumb": "linear-gradient(180deg, #020617 0%, #064e3b 40%, #0f766e 55%, #020617 100%)",
   "params": [
     { "id": "uColorLow", "type": "color", "label": { "uk": "Колір знизу", "en": "Colour, below" }, "default": "#1af28c" },

@@ -35,7 +35,7 @@ internal static class AppVolume
         object? enumerator = null, device = null, manager = null, sessions = null;
         try
         {
-            enumerator = new MMDeviceEnumerator();
+            enumerator = CoreAudio.NewEnumerator();
             if (((IMMDeviceEnumerator)enumerator).GetDefaultAudioEndpoint(0 /* render */, 1 /* multimedia */, out var dev) != 0 || dev == null) return;
             device = dev;
             var iid = typeof(IAudioSessionManager2).GUID;
@@ -97,9 +97,6 @@ internal static class AppVolume
         if (key.Equals(process, StringComparison.OrdinalIgnoreCase)) return true;
         return process.Length >= 4 && key.Contains(process, StringComparison.OrdinalIgnoreCase);
     }
-
-    [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")]
-    private class MMDeviceEnumerator { }
 
     [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IMMDeviceEnumerator

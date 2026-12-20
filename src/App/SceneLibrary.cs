@@ -171,6 +171,8 @@ internal sealed class SceneLibrary : IDisposable
         description = s.Manifest["description"]?.DeepClone(),
         author = s.Manifest["author"]?.DeepClone(),
         thumb = s.Manifest["thumb"]?.DeepClone(),
+        // "heavy": true — the scene asks a lot of the graphics card; the library says so on its tile.
+        heavy = s.Manifest["heavy"] is JsonValue hv && hv.TryGetValue(out bool isHeavy) && isHeavy,
         preview = s.PreviewFile == null ? null : Url(s, s.PreviewFile),
         @params = s.Params.DeepClone(),
         folder = s.Dir,
@@ -189,7 +191,9 @@ internal sealed class SceneLibrary : IDisposable
         }
         var s = Find(key);
         if (s?.ShaderFile == null) return null;
-        return new { key = s.Key, shader = Url(s, s.ShaderFile), @params = s.Params.DeepClone() };
+        // "audio": true — the scene moves with the music (iAudio, see scenes/README.md).
+        bool audio = s.Manifest["audio"] is JsonValue a && a.TryGetValue(out bool on) && on;
+        return new { key = s.Key, shader = Url(s, s.ShaderFile), @params = s.Params.DeepClone(), audio };
     }
 
     /// <summary>The file behind /scene/&lt;b|u&gt;/&lt;folder&gt;/&lt;file&gt;, or null.</summary>

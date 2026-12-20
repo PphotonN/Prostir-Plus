@@ -3,6 +3,7 @@
 // arriving) never restart a video or a slideshow.
 
 import { startScene } from './scene.js';
+import { send } from './bridge.js';
 
 const safeColor = (value, fallback) =>
   /^#[0-9a-f]{3,8}$/i.test(value ?? '') ? value : fallback;
@@ -94,10 +95,13 @@ export function applyBackground(element, bg = {}, media = [], scene = null, onSc
 
 const sceneOptions = (bg, scene) => ({
   speed: num(bg.speed, 1, 0.25, 4),
-  interactive: bg.interactive !== false,
+  interactive: bg.interactive === true,
   scale: num(bg.renderScale, 0.75, 0.35, 1),
   params: Array.isArray(scene.params) ? scene.params : [],
   values: bg.sceneParams?.[scene.key] ?? {},
+  audio: !!scene.audio,
+  // The host listens to the PC's sound only while a scene that moves with it is on screen and moving.
+  onAudio: (on) => send('audioSpectrum', { on }),
 });
 
 /** The shader text of each scene file already read (by URL, which changes when the file does). */

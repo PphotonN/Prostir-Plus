@@ -232,8 +232,8 @@ public sealed class BackgroundSettings
 
     /// <summary>For type "scene": "builtin:&lt;folder&gt;" (shipped), "pkg:&lt;folder&gt;" (added by the user) or "asset:&lt;media asset id&gt;" (a shader file).</summary>
     public string Scene { get; set; } = "builtin:waves";
-    /// <summary>The scene follows the mouse.</summary>
-    public bool Interactive { get; set; } = true;
+    /// <summary>The scene follows the mouse (off unless turned on).</summary>
+    public bool Interactive { get; set; }
     /// <summary>Scene resolution relative to the screen (lower = lighter).</summary>
     public double RenderScale { get; set; } = 0.75;
     /// <summary>Each scene's own settings (its scene.json "params") as changed here: scene key → setting id → value.</summary>

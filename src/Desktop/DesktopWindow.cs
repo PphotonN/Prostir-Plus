@@ -394,6 +394,9 @@ internal sealed class DesktopWindow : Form
                 case "widgetOptions":
                     app.Layout.SetWidgetOptions(Space, msg, this);
                     break;
+                case "audioSpectrum":
+                    app.Spectrum.Subscribe(this, msg.TryGetProperty("on", out var spectrumOn) && spectrumOn.ValueKind == JsonValueKind.True);
+                    break;
                 case "widgetSubscribe":
                     app.Widgets.Subscribe(this,
                         msg.TryGetProperty("system", out var sys) && sys.ValueKind == JsonValueKind.Number ? sys.GetInt32() : 0,
@@ -900,6 +903,7 @@ internal sealed class DesktopWindow : Form
             // A desktop whose window died with Explorer is disposed half-broken: one part that fails
             // to let go (the browser view throws) must not stop the rest, nor the new desktop after it.
             Quietly(() => app.Widgets.Forget(this));
+            Quietly(() => app.Spectrum.Forget(this));
             Quietly(() => watcher?.Dispose());
             Quietly(dragOutTimer.Dispose);
             Quietly(dropTarget.Dispose);

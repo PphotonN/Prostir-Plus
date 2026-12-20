@@ -1,0 +1,33 @@
+{
+  "format": 1,
+  "name": {"uk": "Пульсар", "en": "Pulsar"},
+  "description": {"uk": "Головна лінія вдалині рухається з музикою, що грає на ПК, а її застиглі стани летять на вас. Є атмосфера й ефекти", "en": "A head line in the distance moves with the music the PC plays; its still past states fly towards you. With atmosphere and effects"},
+  "author": "Prostir+",
+  "shader": "scene.glsl",
+  "audio": true,
+  "thumb": "repeating-linear-gradient(180deg, #070a14 0px, #070a14 5px, #f7f7f7 6px, #070a14 7px)",
+  "params": [
+    {"id": "uLineColor", "type": "color", "label": {"uk": "Лінії", "en": "Lines"}, "default": "#f7f7f7"},
+    {"id": "uBackColor", "type": "color", "label": {"uk": "Тло", "en": "Background"}, "default": "#070a14"},
+    {"id": "uStyle", "type": "choice", "label": {"uk": "Тип ліній", "en": "Line type"}, "default": 3, "options": [{"value": 0, "label": {"uk": "Суцільні", "en": "Solid"}}, {"value": 1, "label": {"uk": "Пунктир", "en": "Dashed"}}, {"value": 2, "label": {"uk": "З крапок", "en": "Dotted"}}, {"value": 3, "label": {"uk": "Неон", "en": "Neon"}}]},
+    {"id": "uFarColor", "type": "color", "label": {"uk": "Колір ліній удалині", "en": "Line colour in the distance"}, "default": "#f7f7f7"},
+    {"id": "uLines", "type": "int", "label": {"uk": "Кількість ліній", "en": "Number of lines"}, "min": 4, "max": 28, "default": 12},
+    {"id": "uHeight", "type": "float", "label": {"uk": "Висота гребенів", "en": "Ridge height"}, "min": 0, "max": 4.5, "step": 0.05, "default": 2.3},
+    {"id": "uSpread", "type": "float", "label": {"uk": "Ширина гребенів", "en": "Ridge width"}, "min": 0, "max": 1.76, "step": 0.01, "default": 1.11},
+    {"id": "uDepth", "type": "float", "label": {"uk": "Глибина", "en": "Depth"}, "min": 0, "max": 2, "step": 0.01, "default": 0.76},
+    {"id": "uThickness", "type": "float", "label": {"uk": "Товщина ліній", "en": "Line thickness"}, "min": 0.3, "max": 2, "step": 0.05, "default": 1.3},
+    {"id": "uFlow", "type": "float", "label": {"uk": "Швидкість польоту", "en": "Flight speed"}, "min": 0, "max": 1, "step": 0.05, "default": 0.5},
+    {"id": "uFreeze", "type": "float", "label": {"uk": "Дистанція головної лінії", "en": "Head line distance"}, "min": 0.2, "max": 1, "step": 0.01, "default": 0.94},
+    {"id": "uLayout", "type": "choice", "label": {"uk": "Частоти", "en": "Frequencies"}, "default": 0, "options": [{"value": 0, "label": {"uk": "Від низьких зліва до високих справа", "en": "Low on the left to high on the right"}}, {"value": 1, "label": {"uk": "У кожної лінії по-своєму", "en": "Each line its own way"}}]},
+    {"id": "uIdle", "type": "bool", "label": {"uk": "Рух без музики", "en": "Motion without music"}, "default": false},
+    {"id": "uGlow", "type": "bool", "label": {"uk": "Світіння", "en": "Glow"}, "default": true},
+    {"id": "uFog", "type": "float", "label": {"uk": "Атмосфера: туман", "en": "Atmosphere: fog"}, "min": 0, "max": 1, "step": 0.01, "default": 0},
+    {"id": "uHorizonGlow", "type": "float", "label": {"uk": "Атмосфера: сяйво над обрієм", "en": "Atmosphere: glow over the horizon"}, "min": 0, "max": 1, "step": 0.01, "default": 0.54},
+    {"id": "uStars", "type": "float", "label": {"uk": "Атмосфера: зорі", "en": "Atmosphere: stars"}, "min": 0, "max": 1, "step": 0.01, "default": 0},
+    {"id": "uFill", "type": "float", "label": {"uk": "Атмосфера: підсвічена земля під лініями", "en": "Atmosphere: lit ground under the lines"}, "min": 0, "max": 1, "step": 0.01, "default": 0},
+    {"id": "uChroma", "type": "float", "label": {"uk": "Ефект: хроматична аберація", "en": "Effect: chromatic aberration"}, "min": 0, "max": 1, "step": 0.01, "default": 0.6},
+    {"id": "uScanlines", "type": "float", "label": {"uk": "Ефект: рядки розгортки", "en": "Effect: scan lines"}, "min": 0, "max": 1, "step": 0.01, "default": 0},
+    {"id": "uGrain", "type": "float", "label": {"uk": "Ефект: зерно плівки", "en": "Effect: film grain"}, "min": 0, "max": 1, "step": 0.01, "default": 0.16},
+    {"id": "uVignette", "type": "float", "label": {"uk": "Ефект: віньєтка", "en": "Effect: vignette"}, "min": 0, "max": 1, "step": 0.01, "default": 0.51}
+  ]
+}
