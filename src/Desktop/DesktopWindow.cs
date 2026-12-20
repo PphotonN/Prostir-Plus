@@ -865,7 +865,7 @@ internal sealed class DesktopWindow : Form
             var env = await app.WebEnvironment();
             e.Response = png == null
                 ? env.CreateWebResourceResponse(null, 404, "Not Found", "")
-                : env.CreateWebResourceResponse(new MemoryStream(png), 200, "OK", "Content-Type: image/png\r\nCache-Control: max-age=31536000, immutable");
+                : env.CreateWebResourceResponse(new MemoryStream(png), 200, "OK", "Content-Type: image/png\r\nCache-Control: no-store");
         }
         catch (Exception ex)
         {

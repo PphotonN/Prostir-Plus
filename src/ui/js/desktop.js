@@ -538,7 +538,8 @@ function settlePositions(saved) {
 function iconUrl(item, cssSize) {
   const wanted = cssSize * (devicePixelRatio || 1);
   const px = [32, 48, 64, 96, 128, 192, 256].find((s) => s >= wanted) ?? 256;
-  return `https://icons.prostir.local/${state.space.id}/${encodeURIComponent(item.name)}?s=${px}&v=${item.stamp}`;
+  // r: how icons are made. Raise it when that changes, so pictures cached under the old address are left.
+  return `https://icons.prostir.local/${state.space.id}/${encodeURIComponent(item.name)}?s=${px}&v=${item.stamp}&r=2`;
 }
 
 function makeIcon(item, id, variant = 'desktop') {

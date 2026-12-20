@@ -11,6 +11,11 @@
 ### Changed
 - Scenes no longer follow the mouse unless that is turned on.
 
+### Fixed
+- Program icons on the desktop update when a program is replaced by a new build at the same path (they are read from the file, not from Windows' icon cache).
+- Shortcuts to Microsoft Store apps keep their icon after the app updates (Unity Hub showed a blank page).
+- Icons are no longer kept by the desktop page forever; Prostir+ refreshes them after a few minutes.
+
 ## 1.1.1 (2026-12-19)
 
 ### Changed
