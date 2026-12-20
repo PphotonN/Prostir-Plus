@@ -34,6 +34,11 @@ Prostir+ takes the place of the Windows desktop. Each monitor shows its own *spa
   <img src="docs/images/tabs.webp" alt="Opening and closing edge tabs" width="800">
 </p>
 
+<p align="center">
+  <img src="docs/images/pulsar.jpg" alt="The Pulsar scene: neon ridge lines rising with the music" width="800">
+  <br><b>Pulsar (new in 1.2).</b> Lines fly towards you and rise with the music the PC is playing.
+</p>
+
 ## What it does
 
 - **A space per display.** Real files with their Windows icons, the full Windows context menu with every extension, rename with F2, new folder, cut, copy and paste, Recycle Bin, double-click to open.
